@@ -6,19 +6,21 @@
     #room .tabs { display: flex; margin-bottom: 12px; border: 1px solid var(--strong); border-radius: 8px; overflow: hidden; }
     #room .tabs button { flex: 1; min-height: 44px; margin: 0; padding: 8px; border-radius: 0; background: #fff; color: var(--text); font-size: 15px; }
     #room .tabs button[aria-pressed=true] { background: var(--action); color: #fff; }
-    #room .pan { overflow: auto; max-height: 62vh; border-radius: 12px; background: #f5f9fc; -webkit-overflow-scrolling: touch; }
+    #room .pan { overflow: auto; max-height: 62vh; border-radius: 12px; background: linear-gradient(#dce7fa, #edf3fd); -webkit-overflow-scrolling: touch; }
     #room .floors { display: flex; gap: 8px; margin-bottom: 10px; overflow-x: auto; } #room .floors[hidden] { display: none; }
     #room .floors button { flex: none; width: auto; min-height: 44px; margin: 0; padding: 8px 16px; border: 1px solid var(--strong); border-radius: 22px; background: #fff; color: var(--text); font-size: 15px; }
     #room .floors button[aria-pressed=true] { border-color: var(--action); background: var(--action); color: #fff; }
     #room svg { display: block; margin: 0 auto; }
-    #room svg text { font-family: var(--sans); font-weight: 600; pointer-events: none; }
+    #room svg text { font-family: var(--sans); font-weight: 600; }
+    /* Seules les tables répondent au doigt, pas les ombres ni les plantes qui passent dessus */
+    #room svg * { pointer-events: none; } #room .t > rect, #room .t > circle { pointer-events: all; }
     #room .t[role=button] { cursor: pointer; }
-    #room .t:focus { outline: none; } #room .t:focus-visible .b { stroke: #141b2d; stroke-width: 5; }
+    #room .t:focus { outline: none; } #room .t:focus-visible .b { stroke: #141b2d; stroke-width: 5; } #room svg svg { display: inline; margin: 0; overflow: hidden; }
     #room .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 14px; color: var(--muted); }
     #room .legend i { display: inline-block; width: 14px; height: 14px; margin-inline-end: 6px; border: 2px solid; border-radius: 4px; vertical-align: -2px; }
     #room .choices { margin: 0; padding: 0; list-style: none; max-height: 62vh; overflow: auto; }
     #room .choices button { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 8px; text-align: start; background: #fff; color: var(--text); border: 1px solid var(--strong); }
-    #room .choices button[aria-pressed=true] { background: #dfa320; border-color: #dfa320; color: #1f1b16; }
+    #room .choices button[aria-pressed=true] { background: #ffcb3d; border-color: #ffcb3d; color: #14203f; }
     #room .choices small { font-size: 14px; font-weight: 400; }
     #room .picked { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: #fbf0d3; }
     #room .picked span { flex: 1; } #room .picked button { width: auto; min-height: 44px; margin: 0; padding: 6px 14px; background: #fff; color: var(--text); border: 1px solid var(--strong); }
@@ -30,7 +32,7 @@
     <div id="room-body">
         <div class="tabs"><button type="button" data-view="plan" aria-pressed="true">{{ 'Plan'|say }}</button><button type="button" data-view="list" aria-pressed="false">{{ 'Liste'|say }}</button></div>
         <div id="room-plan"><div class="floors" role="group" aria-label="{{ 'Plan de la salle'|say }}" hidden></div><div class="pan"></div>
-            <ul class="legend"><li><i style="background:#e3bf8d;border-color:#9c7443"></i>{{ 'Libre'|say }}</li><li><i style="background:#ffc93c;border-color:#7a5a06"></i>{{ 'Votre choix'|say }}</li><li><i style="background:#dde1e8;border-color:#b4bbc8"></i>{{ 'Prise'|say }}</li><li><i style="background:#fff;border-color:#8b93a3;border-style:dashed"></i>{{ 'Trop petite'|say }}</li></ul>
+            <ul class="legend"><li><i style="background:#fbfbf9;border-color:#7c95c8"></i>{{ 'Libre'|say }}</li><li><i style="background:#ffcb3d;border-color:#7a5a06"></i>{{ 'Votre choix'|say }}</li><li><i style="background:#a3afc4;border-color:#7d8aa3"></i>{{ 'Prise'|say }}</li><li><i style="background:#fff;border-color:#8b93a3;border-style:dashed"></i>{{ 'Trop petite'|say }}</li></ul>
         </div>
         <ul class="choices" id="room-list" hidden></ul>
     </div>
@@ -40,47 +42,76 @@
 const room = (() => {
     const box = document.getElementById('room'), $ = (s) => box.querySelector(s);
     const names = { entrance: say('Entrée'), bar: say('Bar'), kitchen: say('Cuisine'), terrace: say('Terrasse'), toilets: say('WC'), window: say('Fenêtre') };
-    const colours = { free: ['#e3bf8d', '#9c7443', '#14203f', '#f1f4f8'], picked: ['#ffc93c', '#7a5a06', '#14203f', '#ffc93c'], taken: ['#dde1e8', '#b4bbc8', '#5b6476'], small: ['#fff', '#8b93a3', '#5b6476'] };
+    // Pour chaque état : le plateau, son épaisseur, le numéro
+    const colours = { free: ['#fbfbf9', '#bfc8da', '#14203f'], picked: ['#ffcb3d', '#c99518', '#14203f'], taken: ['#a3afc4', '#7d8aa3', '#14203f'], small: ['#eef1f6', '#c3cad7', '#5b6476'] };
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
     const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
     let data = null, picked = [], turn = 0, floor = null;
     const on = (x) => (x.plan ?? 1) === floor;
 
-    // Une case = 100 unités ; la table est dessinée au milieu de sa case
-    const size = (t) => t.shape === 'round' ? [62, 62] : t.shape === 'long' ? (t.rotated ? [50, 92] : [92, 50]) : (t.rotated ? [52, 64] : [64, 52]);
-    function chairs(t, w, h) {
-        const n = Math.min(t.seats || 0, 20), out = [];
-        for (let i = 0; i < n; i++) {
-            if (t.shape === 'round') { const a = 2 * Math.PI * i / n - Math.PI / 2; out.push([Math.cos(a) * (w / 2 + 7), Math.sin(a) * (h / 2 + 7), a * 180 / Math.PI]); continue; }
-            const first = Math.ceil(n / 2), side = i < first, k = side ? first : n - first, u = ((side ? i : i - first) + .5) / k - .5, s = side ? -1 : 1;
-            out.push(t.rotated ? [s * (w / 2 + 7), u * h, side ? 180 : 0] : [u * w, s * (h / 2 + 7), s * 90]);
-        }
-        return out;
+    // Une case = 100 unités ; la salle est vue d'en haut et un peu de devant : ce qui est haut monte de TILT
+    const TILT = .57, art = '/site/img/salle-';
+    const size = (t) => {
+        const [w, h] = t.shape === 'round' ? [62, 62] : [t.shape === 'long' || t.seats > 6 ? 92 : t.seats > 4 ? 80 : t.seats > 2 ? 68 : 58, 52];
+        return t.rotated && t.shape !== 'round' ? [h, w] : [w, h];
+    };
+    // Des tables éloignées les unes des autres se dessinent plus grandes, sans jamais se toucher
+    function roomy(tables, marks) {
+        let s = 1.55;
+        tables.forEach((a, i) => {
+            tables.slice(i + 1).forEach((b) => { s = Math.min(s, Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 1.02); });
+            marks.filter((m) => ['bar', 'kitchen', 'toilets'].includes(m.type)).forEach((m) => { s = Math.min(s, Math.max(m.x - a.x - .5, a.x + .5 - m.x - m.w, m.y - a.y - .5, a.y + .5 - m.y - m.h) / .5); });
+        });
+        return Math.max(1, s);
     }
-    // Meubles vus du dessus, comme sur le plan du gérant
-    const chair = ([x, y, a], r, fill, line) => `<g transform="translate(${x} ${y}) rotate(${a})" stroke="${line}" stroke-width="1.2"><rect x="${-r * .83}" y="${-r * 1.05}" width="${r * 1.9}" height="${r * 2.1}" rx="${r * .6}" fill="${fill}"/><rect x="${-r * .83}" y="${-r * 1.05}" width="${r * 1.9}" height="${r * 2.1}" rx="${r * .6}" fill="#17223f" fill-opacity=".14"/><rect x="${-r * .85}" y="${-r * .72}" width="${r * 1.47}" height="${r * 1.44}" rx="${r * .35}" fill="${fill}"/></g>`;
-    const leaves = (n, long, wide, fill, shift) => [...Array(n)].map((_, i) => `<path d="M0 0Q${long / 2} ${-wide} ${long} 0Q${long / 2} ${wide} 0 0" fill="${fill}" transform="rotate(${shift + i * 360 / n})"/>`).join('');
-    const plant = (x, y, r = 24) => `<g transform="translate(${x} ${y})">${leaves(13, r, r * .2, '#41753a', 0)}${leaves(11, r * .8, r * .17, '#5e9450', 14)}${leaves(8, r * .55, r * .15, '#7fb05e', 6)}</g>`;
-    function mark(l, room) {
+    // Les chaises : place, côté du dossier, taille
+    function chairs(t, w, h, s) {
+        const n = Math.min(t.seats || 0, 20), out = [], gap = 10 * s, first = Math.ceil(n / 2);
+        const small = Math.min(1, (t.shape === 'round' ? Math.PI * (w + 2 * gap) / Math.max(1, n) : (t.rotated ? h : w) * 1.04 / Math.max(1, first)) / (24.8 * s));
+        for (let i = 0; i < n; i++) {
+            if (t.shape === 'round') { const a = 2 * Math.PI * i / n - Math.PI / 2; out.push([Math.cos(a) * (w / 2 + gap), Math.sin(a) * (h / 2 + gap), a, small]); continue; }
+            const near = i < first, k = near ? first : n - first, u = ((near ? i : i - first) + .5) / k - .5, d = near ? -1 : 1;
+            out.push(t.rotated ? [d * (w / 2 + gap), u * h, near ? Math.PI : 0, small] : [u * w * 1.02, d * (h / 2 + (near ? gap : gap * .35)), d * Math.PI / 2, small]);
+        }
+        return out.sort((a, b) => a[1] - b[1]);
+    }
+    // Images calculées en 3D : 32 directions d'une chaise (en bas, leurs ombres), une plante, un buisson
+    const cut = (file, w, h, x, y, side, at, wide, ax, ay) => `<svg x="${at[0] - ax * wide}" y="${at[1] - ay * wide}" width="${wide}" height="${wide}" viewBox="${x} ${y} ${side} ${side}"><image href="${art}${file}.webp" width="${w}" height="${h}"/></svg>`;
+    const chair = ([x, y, a, small], s, shade) => {
+        const k = ((Math.round(a / (Math.PI / 16)) % 32) + 32) % 32, u = 62 * s * small;
+        return cut('chaises', 1280, 1280, k % 8 * 160, Math.floor(k / 8) * 160 + (shade ? 640 : 0), 160, [x, y], (shade ? 1.3 : .8) * u, ...(shade ? [.331, .437] : [.5, .701]));
+    };
+    const plant = (x, y, s) => cut('plantes', 544, 384, 0, 0, 384, [x, y], 143 * s, .353, .512);
+    const bush = (x, y, s = 52) => cut('plantes', 544, 384, 384, 0, 160, [x, y], 1.2 * s, .417, .572);
+    // Une boîte posée au sol : sa façade, puis son dessus
+    const block = (x, y, w, h, z, top, front) => `<path d="M${x} ${y + h}h${w}v${-z * TILT}h${-w}z" fill="${front}"/><rect x="${x}" y="${y - z * TILT}" width="${w}" height="${h}" fill="${top}"/>`;
+    function mark(l, room, s) {
         const near = (gap) => gap < 50;
         let [x, y, w, h] = [l.x * 100, l.y * 100, l.w * 100, l.h * 100], [r, b] = [x + w, y + h];
         const [x1, y1, r1, b1] = room, gaps = [y - y1, r1 - r, b1 - b, x - x1].map(Math.round), side = gaps.indexOf(Math.min(...gaps)), wall = gaps[side] <= 75;
         const name = (cx, cy) => `<text x="${cx}" y="${cy + 6}" font-size="17" letter-spacing="{{ 'fr' == app.request.query.get('lang', 'fr') ? 1 : 0 }}" text-anchor="middle" fill="#2d4a84" stroke="#fff" stroke-width="5" paint-order="stroke">${(names[l.type] || '').toUpperCase()}</text>`;
-        const [cx, cy] = [x + w / 2, y + h / 2];
+        const [cx, cy] = [x + w / 2, y + h / 2], high = 78 * s * TILT, t = 11 * s;
         if (l.type === 'window' || l.type === 'entrance') {
-            const across = wall ? side % 2 === 0 : w >= h, half = l.type === 'window' ? (across ? w : h) / 2 : Math.min((across ? w : h) / 2, 55);
-            const [ox, oy] = !wall ? [cx, cy] : [[cx, y1 - 5], [r1 + 5, cy], [cx, b1 + 5], [x1 - 5, cy]][side];
-            const turn = wall ? [180, -90, 0, 90][side] : (across ? 0 : 90);
-            return `<g transform="translate(${ox} ${oy}) rotate(${turn})">` + (l.type === 'window'
-                ? `<rect x="${-half}" y="-5" width="${2 * half}" height="10" fill="#fff" stroke="#17223f" stroke-width="1.5"/><path d="M${-half} 0H${half}" stroke="#8fb4f2" stroke-width="3"/>`
-                : `<rect x="${-half}" y="-6" width="${2 * half}" height="12" fill="#f4f7fc"/><path d="M${-half} -5V${-5 - half}A${half} ${half} 0 0 1 0 -5M${half} -5V${-5 - half}A${half} ${half} 0 0 0 0 -5" fill="#ffffff66" stroke="#17223f" stroke-width="2"/>`) + '</g>' + name(cx, cy);
+            const door = l.type === 'entrance', [a, long] = side % 2 ? [y, h] : [x, w], c = a + long / 2;
+            let art = '';
+            if (wall && side === 0) {
+                art = door ? `<path d="M${a} ${y1}v${-high * .88}h${long}v${high * .88}" fill="#dce7fa" stroke="#22365c" stroke-width="4"/>`
+                    : `<path d="M${a} ${y1 - high * .32}v${-high * .52}h${long}v${high * .52}zM${c} ${y1 - high * .32}v${-high * .52}" fill="#c9dcf8" stroke="#22365c" stroke-width="4"/>`;
+            } else if (wall) {
+                const fill = door ? '#9aa8c0' : '#8fb4f2';
+                art = side === 1 ? `<rect x="${r1}" y="${a}" width="${t}" height="${long}" fill="${fill}"/>` : side === 2 ? `<rect x="${a}" y="${b1}" width="${long}" height="${t}" fill="${fill}"/>` : `<rect x="${x1 - t}" y="${a - high}" width="${t}" height="${long}" fill="${fill}"/>`;
+            }
+            if (door && wall) { const d = 30 * s; art += `<rect ${[`x="${a + 3}" y="${y1 + 5}" width="${long - 6}" height="${d}"`, `x="${r1 - d - 5}" y="${a + 3}" width="${d}" height="${long - 6}"`, `x="${a + 3}" y="${b1 - d - 5}" width="${long - 6}" height="${d}"`, `x="${x1 + 5}" y="${a + 3}" width="${d}" height="${long - 6}"`][side]} rx="5" fill="#9aa8c0"/>`; }
+            return art + name(cx, cy);
         }
         // Une pièce posée près d'un mur le touche
         if (near(gaps[3])) x = x1; if (near(gaps[0])) y = y1; if (near(gaps[1])) r = r1; if (near(gaps[2])) b = b1;
         [w, h] = [r - x, b - y];
-        if (l.type === 'terrace') return `<rect x="${x + 5}" y="${y + 5}" width="${w - 10}" height="${h - 10}" fill="#dde6d3" stroke="#4f7f45" stroke-width="11" stroke-dasharray=".1 12" stroke-linecap="round"/>` + name(cx, y + 6);
-        if (l.type === 'bar') return `<rect x="${x + 2}" y="${y + 2}" width="${w - 4}" height="${h - 4}" rx="6" fill="#f7f6f3" stroke="#b58a54" stroke-width="5"/>` + name(x + w / 2, y + h / 2);
-        return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#tiles)" stroke="#17223f" stroke-width="8"/>` + name(x + w / 2, y + h / 2);
+        if (l.type === 'terrace') return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#dfe8f6"/>` + [...Array(Math.ceil(w / 30))].map((_, i) => bush(Math.min(x + 12 + i * 30, r - 10), y + 12, 42)).join('') + name(cx, y + 48);
+        if (l.type === 'bar') { const z = 38 * s; return block(x, y, w, h, z, '#fff', '#2b416f') + name(x + w / 2, y + h / 2 - z * TILT); }
+        const low = 33 * s, wide = 7 * s, back = l.type === 'kitchen' ? block(x + 8, y + 8, w - 16, Math.min(36, h * .36), 31 * s, '#fff', '#c3ccdb') : '';
+        return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#tiles)"/>${y > y1 ? block(x, y, w, wide, low, '#fbfaf7', '#d7dce6') : ''}${x > x1 ? block(x, y, wide, h, low, '#fbfaf7', '#edeef1') : ''}${back}`
+            + (r < r1 ? block(r - wide, y, wide, h, low, '#fbfaf7', '#edeef1') : '') + (b < b1 ? block(x, b - wide, w, wide, low, '#fbfaf7', '#edeef1') : '') + name(x + w / 2, y + h * .7);
     }
     function drawPlan() {
         // Plusieurs plans (dedans, dehors) : un onglet pour chacun, seules ses tables sont dessinées
@@ -90,34 +121,41 @@ const room = (() => {
         $('.floors').innerHTML = floors.map((p) => `<button type="button" data-floor="${p.id}" aria-pressed="${p.id === floor}">${esc(say(p.name))}</button>`).join('');
         const here = floors.find((p) => p.id === floor), outdoor = !!here?.outdoor, shown = data.tables.filter(on), landmarks = data.landmarks.filter(on);
         const all = [...shown.map((t) => [t.x, t.y, 1, 1]), ...landmarks.map((l) => [l.x, l.y, l.w, l.h])];
-        const x0 = Math.min(...all.map((a) => a[0])) - .6, y0 = Math.min(...all.map((a) => a[1])) - .6;
-        const w = Math.max(...all.map((a) => a[0] + a[2])) + .6 - x0, h = Math.max(...all.map((a) => a[1] + a[3])) + .6 - y0;
-        const cell = Math.min(90, Math.max(44, (box.clientWidth || 340) / w));
-        // Le mur suit les tables, à un passage près
-        const [x1, y1, x2, y2] = [(x0 + .24) * 100, (y0 + .24) * 100, (x0 + w - .24) * 100, (y0 + h - .24) * 100];
-        const bush = (x, y, i) => `<circle cx="${x}" cy="${y}" r="8" fill="${['#41753a', '#7fb05e', '#5e9450'][i % 3]}"/>`;
-        const row = (long, at) => [...Array(Math.ceil(long / 10) + 1)].map((_, i) => at(Math.min(i * 10, long), i)).join('');
-        const hedge = () => row(x2 - x1 + 10, (d, i) => bush(x1 - 5 + d, y1 - 5, i) + bush(x1 - 5 + d, y2 + 5, i + 1)) + row(y2 - y1 + 10, (d, i) => bush(x1 - 5, y1 - 5 + d, i) + bush(x2 + 5, y1 - 5 + d, i + 1));
-        const ground = `<defs><pattern id="wood" width="92" height="17" patternUnits="userSpaceOnUse"><rect width="92" height="17" fill="#e8ddcc"/><path d="M0 0L46 34L92 0M0 -17L46 17L92 -17M0 17L46 51L92 17M0 -34L46 0L92 -34M0 0V17M46 0V17" stroke="#7a5a2e" stroke-opacity=".16" fill="none"/></pattern><pattern id="slabs" width="80" height="100" patternUnits="userSpaceOnUse"><rect width="80" height="100" fill="#e3e4e2"/><path d="M0 0H80M0 50H80M0 0V50M40 50V100" stroke="#c6c9cc" stroke-width="1.5"/></pattern><pattern id="tiles" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="20" height="20" fill="#f1f4f7"/><path d="M0 0H20M0 0V20" stroke="#cdd6e2"/></pattern><pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M0 10H50M0 20H50M0 30H50M0 40H50M10 0V50M20 0V50M30 0V50M40 0V50" stroke="#dfe8f2" fill="none"/><path d="M0 0H50M0 0V50" stroke="#c5d5e7" stroke-width="1.6" fill="none"/></pattern><radialGradient id="warm"><stop stop-color="#ffe9b0" stop-opacity=".75"/><stop offset=".45" stop-color="#ffe3a0" stop-opacity=".3"/><stop offset="1" stop-color="#ffe3a0" stop-opacity="0"/></radialGradient><clipPath id="inside"><rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}"/></clipPath></defs>`
-            + `<rect x="${x0 * 100}" y="${y0 * 100}" width="${w * 100}" height="${h * 100}" fill="url(#grid)"/><rect x="${x1 - 5}" y="${y1 - 5}" width="${x2 - x1 + 10}" height="${y2 - y1 + 10}" fill="url(#${outdoor ? 'slabs' : 'wood'})" stroke="${outdoor ? '#b9cfa3' : '#17223f'}" stroke-width="${outdoor ? 14 : 12}"/>`
-            + (outdoor ? hedge() : '<g clip-path="url(#inside)">' + landmarks.filter((l) => l.type === 'window' || l.type === 'entrance').map((l) => {
-                const [cx, cy] = [(l.x + l.w / 2) * 100, (l.y + l.h / 2) * 100], gaps = [cy - y1, x2 - cx, y2 - cy, cx - x1], side = gaps.indexOf(Math.min(...gaps)), [gx, gy] = [[cx, y1], [x2, cy], [cx, y2], [x1, cy]][side];
-                return `<circle cx="${gx}" cy="${gy}" r="160" fill="url(#warm)"/>`;
-            }).join('') + '</g>');
-        const marks = landmarks.map((l) => mark(l, [x1, y1, x2, y2])).join('');
-        const free = (x, y) => ![...shown.map((t) => [t.x * 100 + 4, t.y * 100 + 4, 92, 92]), ...landmarks.map((l) => [l.x * 100 - 15, l.y * 100 - 15, l.w * 100 + 30, l.h * 100 + 30])].some(([a, b, c, d]) => x + 17 > a && x - 17 < a + c && y + 17 > b && y - 17 < b + d);
-        const plants = [[x1 + 24, y1 + 24], [x2 - 24, y1 + 24], [x2 - 24, y2 - 24], [x1 + 24, y2 - 24]].filter(([x, y]) => free(x, y)).map(([x, y]) => plant(x, y)).join('');
-        const tables = shown.map((t) => {
-            const chosen = picked.includes(t.id), state = chosen ? 'picked' : t.state, [bg, line, ink, seat = bg] = colours[state], [tw, th] = size(t);
+        // Le mur suit les tables, à un passage près ; au-dessus, la hauteur du mur du fond
+        const s = roomy(shown, landmarks), t = 11 * s, high = outdoor ? 20 : 78 * s * TILT;
+        const [x1, y1, x2, y2] = [Math.min(...all.map((a) => a[0])) * 100 - 36, Math.min(...all.map((a) => a[1])) * 100 - 36, Math.max(...all.map((a) => a[0] + a[2])) * 100 + 36, Math.max(...all.map((a) => a[1] + a[3])) * 100 + 36];
+        const [x0, y0] = [x1 - 30, y1 - high - t - 14], [w, h] = [x2 + 30 - x0, y2 + 42 - y0];
+        const cell = Math.min(90, Math.max(44 / s, (box.clientWidth || 340) / (w / 100)));
+        const multiply = { free: [.89, .92, .97], picked: [.97, .75, .16], taken: [.6, .66, .75], small: [.93, .95, .98] };
+        const defs = `<defs><pattern id="floor" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="${outdoor ? '#e7e9eb' : '#f0f2f5'}"/><path d="M0 0H100M0 0V100" stroke="#dce1e9" stroke-width="3"/></pattern><pattern id="tiles" width="25" height="25" patternUnits="userSpaceOnUse"><rect width="25" height="25" fill="#f7f9fb"/><path d="M0 0H25M0 0V25" stroke="#dce1e9"/></pattern><filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter><clipPath id="inside"><rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}"/></clipPath>`
+            + `<filter id="shade" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 .12 0 0 0 0 .18 0 0 0 0 .34 0 0 0 .62 0"/></filter>` + Object.entries(multiply).map(([k, [r, g, b]]) => `<filter id="c-${k}" color-interpolation-filters="sRGB"><feColorMatrix values="${r} 0 0 0 0 0 ${g} 0 0 0 0 0 ${b} 0 0 0 0 0 1 0"/></filter>`).join('') + '</defs>';
+        const row = (long) => [...Array(Math.floor(long / 30) + 1)].map((_, i) => i * 30);
+        const slab = `<rect x="${x1 - t + 12}" y="${y1 - t + 14}" width="${x2 - x1 + 2 * t}" height="${y2 - y1 + 2 * t + 8}" fill="#1f2f57" fill-opacity=".2" filter="url(#soft)"/>` + block(x1 - t, y1 - t, x2 - x1 + 2 * t, y2 - y1 + 2 * t + 8, 0, '#edeef1', '#edeef1') + `<rect x="${x1 - t}" y="${y1 - t}" width="${x2 - x1 + 2 * t}" height="${y2 - y1 + 2 * t}" fill="#fbfaf7"/><rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" fill="url(#floor)"/>`;
+        const walls = outdoor ? row(x2 - x1).map((d) => bush(x1 + d, y1 - 4)).join('') + row(y2 - y1).map((d) => bush(x1 - 4, y1 + d)).join('')
+            : `<path d="M${x1} ${y1}H${x2}v${32 * s}H${x1 + 51 * s}V${y2}H${x1}z" fill="#1f2f57" fill-opacity=".1"/><rect x="${x1}" y="${y1 - high}" width="${x2 - x1 + t}" height="${high}" fill="#d7dce6"/><rect x="${x1 - t}" y="${y1 - high - t}" width="${x2 - x1 + 2 * t}" height="${t}" fill="#fbfaf7"/><rect x="${x1 - t}" y="${y1 - high - t}" width="${t}" height="${y2 - y1 + 2 * t}" fill="#fbfaf7"/><rect x="${x1 - t}" y="${y2 + t - high}" width="${t}" height="${high}" fill="#edeef1"/>`;
+        // Dehors, la haie s'ouvre devant l'entrée
+        const door = (x, y) => landmarks.some((l) => l.type === 'entrance' && x > l.x * 100 - 12 && x < (l.x + l.w) * 100 + 12 && y > l.y * 100 - 80 && y < (l.y + l.h) * 100 + 80);
+        const front = outdoor ? row(y2 - y1).map((d) => door(x2 + 4, y1 + d) ? '' : bush(x2 + 4, y1 + d)).join('') + row(x2 - x1).map((d) => door(x1 + d, y2 + 4) ? '' : bush(x1 + d, y2 + 4)).join('') : '';
+        const marks = landmarks.map((l) => mark(l, [x1, y1, x2, y2], s)).join('');
+        const p = 24 * s, free = (x, y) => ![...shown.map((t) => [t.x * 100 + 50 - 47 * s, t.y * 100 + 50 - 47 * s, 94 * s, 94 * s]), ...landmarks.map((l) => [l.x * 100 - 40, l.y * 100 - 40, l.w * 100 + 80, l.h * 100 + 80])].some(([a, b, c, d]) => x + p > a && x - p < a + c && y + p > b && y - p < b + d);
+        const things = [[x1 + p, y1 + p], [x2 - p, y1 + p], [x2 - p, y2 - p], [x1 + p, y2 - p]].filter(([x, y]) => free(x, y)).map(([x, y]) => [y, plant(x, y, s)]);
+        let shades = '';
+        shown.forEach((t) => {
+            const chosen = picked.includes(t.id), state = chosen ? 'picked' : t.state, [bg, edge, ink] = colours[state], [tw, th] = size(t).map((v) => v * s);
             const can = state === 'free' || chosen, what = { free: say('libre'), picked: say('votre choix'), taken: say('prise'), small: say('trop petite') }[state];
-            const shape = t.shape === 'round' ? `<circle class="b" r="${tw / 2}"` : `<rect class="b" x="${-tw / 2}" y="${-th / 2}" width="${tw}" height="${th}" rx="8"`;
-            return `<g class="t" data-id="${t.id}" transform="translate(${t.x * 100 + 50} ${t.y * 100 + 50})" ${can ? `role="button" tabindex="0" aria-pressed="${chosen}"` : 'role="img"'} aria-label="${esc(say(t.name))}${t.seats ? ', ' + say('{0} places', t.seats) : ''}, ${what}">
-                <rect x="-48" y="-48" width="96" height="96" fill="transparent"/>${chairs(t, tw, th).map((c) => chair(c, Math.min(10, (t.shape === 'round' ? 200 : (t.rotated ? th : tw)) / Math.max(2, t.seats) * .92), seat, state === 'free' ? '#5d6880' : line)).join('')}
-                ${shape} fill="${bg}" stroke="${line}" stroke-width="3" ${state === 'small' ? 'stroke-dasharray="6 5"' : ''}/>
-                <text text-anchor="middle" y="${t.seats ? 1 : 8}" font-size="22" fill="${ink}">${t.number}</text>${t.seats ? `<text text-anchor="middle" y="18" font-size="14" fill="${ink}">${say('{0} pl.', t.seats)}</text>` : ''}</g>`;
-        }).join('');
+            const [cx, cy] = [t.x * 100 + 50, t.y * 100 + 50], up = 36 * s * TILT, seats = chairs(t, tw, th, s);
+            const top = (dy, more) => t.shape === 'round' ? `<circle cy="${dy}" r="${tw / 2}" ${more}/>` : `<rect x="${-tw / 2}" y="${dy - th / 2}" width="${tw}" height="${th}" rx="${10 * s}" ${more}/>`;
+            // Hors du groupe de la table, pour que sa zone à toucher garde sa vraie taille
+            const some = (list) => list.length ? `<g transform="translate(${cx} ${cy})" filter="url(#c-${state})">${list.map((c) => chair(c, s)).join('')}</g>` : '';
+            shades += `<g transform="translate(${cx} ${cy})">${chosen ? `<circle r="${60 * s}" fill="#ffe7a3"/>` : ''}<g transform="translate(${24 * s} ${15 * s})">${top(0, 'fill="#1f2f57" fill-opacity=".2" filter="url(#soft)"')}</g><g filter="url(#shade)">${seats.map((c) => chair(c, s, true)).join('')}</g></g>`;
+            things.push([cy, `${some(seats.filter((c) => c[1] < 0))}<g class="t" data-id="${t.id}" transform="translate(${cx} ${cy})" ${can ? `role="button" tabindex="0" aria-pressed="${chosen}"` : 'role="img"'} aria-label="${esc(say(t.name))}${t.seats ? ', ' + say('{0} places', t.seats) : ''}, ${what}">
+                <rect x="${-48 * s}" y="${-48 * s - up / 2}" width="${96 * s}" height="${96 * s}" fill="transparent"/><ellipse rx="${11 * s}" ry="${8 * s}" fill="#22365c"/>
+                ${top(3 * s - up, `fill="${edge}"`)}${top(-up, `class="b" fill="${bg}" ${state === 'small' ? 'stroke="#8b93a3" stroke-width="2.5" stroke-dasharray="6 5"' : ''}`)}
+                <text text-anchor="middle" y="${(t.seats ? 1 : 8) - up}" font-size="${22 + 4 * (s - 1)}" fill="${ink}">${t.number}</text>${t.seats ? `<text text-anchor="middle" y="${18 - up}" font-size="14" fill="${ink}">${say('{0} pl.', t.seats)}</text>` : ''}</g>${some(seats.filter((c) => c[1] >= 0))}`]);
+        });
+        const tables = things.sort((a, b) => a[0] - b[0]).map((x) => x[1]).join('');
         const pan = $('.pan'), [left, top] = [pan.scrollLeft, pan.scrollTop];
-        pan.innerHTML = `<svg viewBox="${x0 * 100} ${y0 * 100} ${w * 100} ${h * 100}" width="${Math.floor(w * cell)}" height="${Math.floor(h * cell)}" role="group" aria-label="{{ 'Plan de la salle'|say }}">${ground}${marks}${plants}${tables}</svg>`;
+        pan.innerHTML = `<svg viewBox="${x0} ${y0} ${w} ${h}" width="${Math.floor(w * cell / 100)}" height="${Math.floor(h * cell / 100)}" role="group" aria-label="{{ 'Plan de la salle'|say }}">${defs}${slab}${walls}${marks}<g clip-path="url(#inside)">${shades}</g>${tables}${front}</svg>`;
         pan.scrollLeft = left; pan.scrollTop = top;
     }
     // Avec plusieurs plans, la liste dit aussi où est la table

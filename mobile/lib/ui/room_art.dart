@@ -1,25 +1,121 @@
 import 'dart:math';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/models.dart';
 
-/// Dessins du plan de salle vus du dessus : papier d'architecte, murs, parquet, meubles et plantes.
+/// Dessin de la salle en relief : sol, murs, fenêtres, meubles et plantes, vus d'en haut et d'un peu devant.
 /// Rien ici ne vient du serveur : les murs et les plantes suivent la place des tables et des repères.
 abstract final class RoomInk {
-  static const paper = Color(0xFFF5F9FC), grid = Color(0xFFDFE8F2), gridStrong = Color(0xFFC5D5E7);
-  static const wall = Color(0xFF17223F), ink = Color(0xFF14203F);
+  static const ink = Color(0xFF14203F), pen = Color(0xFF2D4A84), navy = Color(0xFF22365C);
 
-  /// Écriture et cotes, à l'encre bleue
-  static const pen = Color(0xFF2D4A84);
-  static const floor = Color(0xFFE8DDCC), joint = Color(0x267A5A2E);
-  static const wood = Color(0xFFE3BF8D), woodEdge = Color(0xFF9C7443), grain = Color(0x2E7A5227);
-  static const stone = Color(0xFFF7F6F3), tile = Color(0xFFF1F4F7), tileLine = Color(0xFFCDD6E2), steel = Color(0xFFC3CCDB);
-  static const slab = Color(0xFFE3E4E2), slabLine = Color(0xFFC6C9CC), grass = Color(0xFFB9CFA3);
-  static const rug = Color(0xFFDDE2EA), rugLine = Color(0xFF8D9AB2);
-  static const seat = Color(0xFFF1F4F8);
-  static const glass = Color(0xFF8FB4F2);
-  static const leaf = Color(0xFF41753A), leafLight = Color(0xFF7FB05E), pot = Color(0xFFEFE9DF), potEdge = Color(0xFFB9AD99);
+  /// Autour de la salle
+  static const air = Color(0xFFDCE7FA), airLow = Color(0xFFEDF3FD);
+  static const floor = Color(0xFFF0F2F5), joint = Color(0xFFDCE1E9), stone = Color(0xFFE7E9EB);
+  static const wallTop = Color(0xFFFBFAF7), wallBack = Color(0xFFD7DCE6), wallLeft = Color(0xFFE6E9EF), wallFront = Color(0xFFEDEEF1), wallRight = Color(0xFFD3D9E4);
+  static const glass = Color(0xFFC9DCF8), mat = Color(0xFF9AA8C0), steel = Color(0xFFC3CCDB), tile = Color(0xFFF7F9FB);
+  static const shade = Color(0xFF1F2F57), halo = Color(0xFFA9C3F7);
+
+  /// Chaise où personne n'est attendu
+  static const seat = Color(0xFFE4EBF7);
+}
+
+/// Images des chaises et des plantes, calculées en 3D une fois pour toutes (voir assets/room/LISEZMOI.md).
+/// Les chaises sont blanches : le plan les colore. Tant qu'elles ne sont pas chargées, un dessin simple les remplace.
+abstract final class RoomSprites {
+  static ui.Image? chairs, plants;
+  static final ready = ValueNotifier(false);
+  static bool _asked = false;
+
+  static Future<void> load() async {
+    if (_asked) return;
+    _asked = true;
+    Future<ui.Image> open(String name) async {
+      final data = await rootBundle.load('assets/room/$name');
+      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+      return (await codec.getNextFrame()).image;
+    }
+
+    try {
+      final both = await Future.wait([open('chairs.webp'), open('plants.webp')]);
+      chairs = both[0];
+      plants = both[1];
+      ready.value = true;
+    } catch (_) {
+      _asked = false; // Coupure : on réessaie au prochain plan
+    }
+  }
+}
+
+/// Où tombe un point de la salle à l'écran. De face, une case reste carrée ; de trois quarts, la salle tourne un peu.
+class RoomView {
+  RoomView({required this.room, required this.cell, required this.scale, required this.turned, this.margin = .3}) {
+    final z = high * kz + .16;
+    final c = [
+      for (final p in [room.topLeft, room.topRight, room.bottomRight, room.bottomLeft]) _flat(p.dx, p.dy),
+    ];
+    final l = c.map((p) => p.dx).reduce(min) - margin, r = c.map((p) => p.dx).reduce(max) + margin;
+    final t = c.map((p) => p.dy).reduce(min) - z, b = c.map((p) => p.dy).reduce(max) + margin + .12;
+    _origin = Offset(l, t);
+    size = Size(r - l, b - t) * cell;
+  }
+
+  final Rect room;
+  final double cell, margin;
+
+  /// Agrandissement des meubles quand les tables sont loin les unes des autres
+  final double scale;
+  final bool turned;
+  late final Offset _origin;
+  late final Size size;
+
+  static const _angle = 22 * pi / 180;
+  double get _c => turned ? cos(_angle) : 1;
+  double get _s => turned ? sin(_angle) : 0;
+  double get _ky => turned ? .78 : 1;
+
+  /// Ce que vaut une hauteur à l'écran
+  double get kz => turned ? .64 : .57;
+
+  /// Hauteur des murs, en cases
+  double get high => .78 * scale;
+
+  /// Taille d'un meuble : une unité des images, en cases
+  double get unit => .62 * scale;
+  double get tableTop => .58 * unit;
+
+  Offset _flat(double x, double y) => Offset(x * _c - y * _s, (x * _s + y * _c) * _ky);
+  Offset at(double x, double y, [double z = 0]) => (_flat(x, y) - _origin - Offset(0, z * kz)) * cell;
+
+  /// Du fond vers l'avant : ce qui est devant se dessine après
+  double depth(double x, double y) => x * _s + y * _c;
+
+  /// Un déplacement vu de l'écran (droite, avant), en cases de la salle
+  Offset seen(double right, double front) => Offset(right * _c + front * _s, -right * _s + front * _c);
+
+  /// Une forme posée à plat à la hauteur [z]
+  Path flat(Path p, [double z = 0]) {
+    final o = at(0, 0, z), m = Float64List(16);
+    m[0] = _c * cell;
+    m[1] = _s * _ky * cell;
+    m[4] = -_s * cell;
+    m[5] = _c * _ky * cell;
+    m[10] = m[15] = 1;
+    m[12] = o.dx;
+    m[13] = o.dy;
+    return p.transform(m);
+  }
+
+  /// Angle à l'écran d'une direction de la salle
+  double heading(double angle) => angle + (turned ? _angle : 0);
+
+  @override
+  bool operator ==(Object other) => other is RoomView && other.room == room && other.cell == cell && other.scale == scale && other.turned == turned && other.margin == margin;
+  @override
+  int get hashCode => Object.hash(room, cell, scale, turned, margin);
 }
 
 double _n(Object? v) => (v as num? ?? 0).toDouble();
@@ -79,154 +175,146 @@ List<Offset> plantSpots(Rect room, List<Rect> busy, {double inset = .2, double r
   ];
 }
 
-/// Bacs de verdure de chaque côté des fenêtres, quand rien ne gêne.
-List<Rect> planters(Rect room, List<Json> landmarks, List<Rect> busy) {
-  const long = .8, deep = .24;
-  final out = <Rect>[];
-  for (final m in landmarks.where((m) => m['type'] == 'window')) {
-    final r = markRect(m), side = wallSide(r, room);
-    if (side == null) continue;
-    final boxes = side.isEven
-        ? [for (final x in [r.left - long - .06, r.right + .06]) Rect.fromLTWH(x, side == 0 ? room.top : room.bottom - deep, long, deep)]
-        : [for (final y in [r.top - long - .06, r.bottom + .06]) Rect.fromLTWH(side == 3 ? room.left : room.right - deep, y, deep, long)];
-    out.addAll([
-      for (final b in boxes)
-        if (b.left >= room.left && b.top >= room.top && b.right <= room.right && b.bottom <= room.bottom && ![...busy, ...out].any(b.overlaps)) b,
-    ]);
+/// Une table à dessiner : sa forme, ses couleurs, ses chaises.
+class RoomTable {
+  const RoomTable({required this.center, required this.shape, required this.rotated, required this.seats, required this.people, required this.top, required this.chairs, required this.chosen});
+
+  final Offset center;
+  final String shape;
+  final bool rotated, chosen;
+  final int seats;
+
+  /// Personnes attendues : seules leurs chaises sont en couleur ; null : toutes
+  final int? people;
+  final Color top, chairs;
+
+  /// Largeur et profondeur du plateau, en cases.
+  static Size sizeOf(String shape, bool rotated, int seats) {
+    final (w, h) = switch (shape) {
+      'round' => (.62, .62),
+      'long' => (.92, .52),
+      // Plus de monde, plus de place
+      _ => (seats <= 2 ? .58 : seats <= 4 ? .68 : seats <= 6 ? .8 : .92, .52),
+    };
+    return rotated && shape != 'round' ? Size(h, w) : Size(w, h);
   }
-  return out;
 }
 
-/// Quadrillage bleu pâle, comme un papier de plan.
-class PaperPainter extends CustomPainter {
-  const PaperPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = RoomInk.paper);
-    final fine = Paint()
-      ..color = RoomInk.grid
-      ..strokeWidth = 1;
-    final strong = Paint()
-      ..color = RoomInk.gridStrong
-      ..strokeWidth = 1;
-    for (var i = 0; i * 10 < size.width; i++) {
-      canvas.drawLine(Offset(i * 10 + .5, 0), Offset(i * 10 + .5, size.height), i % 5 == 2 ? strong : fine);
-    }
-    for (var i = 0; i * 10 < size.height; i++) {
-      canvas.drawLine(Offset(0, i * 10 + .5), Offset(size.width, i * 10 + .5), i % 5 == 2 ? strong : fine);
-    }
-  }
-
-  @override
-  bool shouldRepaint(PaperPainter old) => false;
-}
-
-/// Le sol, les murs, les fenêtres, les repères et les plantes. Les tables se posent par-dessus.
+/// La salle entière. Les numéros, les heures et les noms se posent par-dessus.
 class RoomPainter extends CustomPainter {
-  RoomPainter({required this.area, required this.room, required this.cell, required this.tables, required this.landmarks, required this.dots, this.outdoor = false, this.across, this.along, this.letters = const TextStyle()});
+  RoomPainter({required this.view, required this.tables, required this.landmarks, required this.dots, this.outdoor = false}) : super(repaint: RoomSprites.ready);
 
-  /// Coin et taille du dessin, puis de la salle, en cases.
-  final Rect area, room;
-  final double cell;
-  final List<Json> tables, landmarks;
+  final RoomView view;
+  final List<RoomTable> tables;
+  final List<Json> landmarks;
 
   /// Un point au milieu de chaque case, pour aligner les tables en dessinant.
   final bool dots;
 
-  /// Dehors : dalles et haie, au lieu du parquet et des murs.
+  /// Dehors : dalles et haie, au lieu des murs.
   final bool outdoor;
 
-  /// Ce qui est écrit sur les cotes du haut et de gauche ; nul : pas de cotes.
-  final String? across, along;
-  final TextStyle letters;
+  Rect get room => view.room;
+  double get _thick => .11 * view.scale;
 
-  Offset _at(double x, double y) => Offset((x - area.left) * cell, (y - area.top) * cell);
-  Rect _px(Rect r) => Rect.fromPoints(_at(r.left, r.top), _at(r.right, r.bottom));
+  static Path _rect(Rect r) => Path()..addRect(r);
+  static Paint _fill(Color c) => Paint()..color = c;
+
+  void _quad(Canvas canvas, List<Offset> p, Color c) => canvas.drawPath(Path()..addPolygon(p, true), _fill(c));
+
+  /// Une boîte posée au sol : le dessus, le devant et, de trois quarts, le côté droit.
+  void _box(Canvas canvas, Rect r, double z0, double z1, {Color top = RoomInk.wallTop, Color front = RoomInk.wallFront, Color right = RoomInk.wallRight}) {
+    _quad(canvas, [view.at(r.left, r.bottom, z0), view.at(r.right, r.bottom, z0), view.at(r.right, r.bottom, z1), view.at(r.left, r.bottom, z1)], front);
+    if (view.turned) _quad(canvas, [view.at(r.right, r.bottom, z0), view.at(r.right, r.top, z0), view.at(r.right, r.top, z1), view.at(r.right, r.bottom, z1)], right);
+    canvas.drawPath(view.flat(_rect(r), z1), _fill(top));
+  }
+
+  /// Où tombe l'ombre d'un point haut de [z] : la lumière vient de la gauche et du fond
+  Offset _sun(double z) => view.seen(.66 * z, .41 * z);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final inside = _px(room);
-    final thick = max(6.0, cell * .12);
-    if (across != null) _dimensions(canvas, inside, thick);
-    // Ombre douce de la salle sur le papier
-    canvas.drawRect(
-      inside.inflate(thick).shift(Offset(0, thick * .5)),
+    final t = _thick, slab = room.inflate(t);
+    // Ombre de la salle sur le fond
+    canvas.drawPath(
+      view.flat(_rect(slab.shift(_sun(.35)))),
       Paint()
-        ..color = const Color(0x401D2A4F)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, thick),
+        ..color = RoomInk.shade.withValues(alpha: .22)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, view.cell * .12),
     );
-    if (outdoor) canvas.drawRect(inside.inflate(thick), Paint()..color = RoomInk.grass);
+    _box(canvas, slab, -.14 * view.scale, 0);
+    canvas.drawPath(view.flat(_rect(room)), _fill(outdoor ? RoomInk.stone : RoomInk.floor));
+    _joints(canvas);
+
+    final openings = outdoor ? const <_Opening>[] : _openings();
     canvas.save();
-    canvas.clipRect(inside);
-    outdoor ? _slabs(canvas, inside) : _parquet(canvas, inside);
+    canvas.clipPath(view.flat(_rect(room)));
+    if (!outdoor) _wallShade(canvas, openings);
     for (final m in landmarks) {
-      if (m['type'] == 'terrace') _terrace(canvas, _px(againstWall(markRect(m), room)));
-    }
-    _rugs(canvas);
-    for (final m in landmarks) {
-      if (m['type'] == 'window' && !outdoor) _light(canvas, markRect(m), inside);
-      if (m['type'] == 'entrance' && !outdoor) _glow(canvas, markRect(m), inside);
+      if (m['type'] == 'terrace') _terrace(canvas, againstWall(markRect(m), room));
     }
     if (dots) {
-      final dot = Paint()..color = const Color(0x597A5A2E);
+      final dot = _fill(const Color(0x4D2D4A84));
       for (var y = room.top.ceilToDouble() + .5; y < room.bottom; y++) {
         for (var x = room.left.ceilToDouble() + .5; x < room.right; x++) {
-          canvas.drawCircle(_at(x, y), 1.4, dot);
+          canvas.drawCircle(view.at(x, y), 1.4, dot);
         }
       }
     }
-    // Le mur fait un peu d'ombre sur le sol
-    canvas.drawRect(
-      inside,
-      Paint()
-        ..color = outdoor ? const Color(0x24141F3D) : const Color(0x59141F3D)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = thick * 1.2
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, thick * .7),
-    );
     canvas.restore();
+
     if (outdoor) {
-      _hedge(canvas, inside.inflate(thick / 2), thick);
+      _hedge(canvas, back: true);
     } else {
-      canvas.drawRect(
-        inside.inflate(thick / 2),
-        Paint()
-          ..color = RoomInk.wall
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = thick,
-      );
-    }
-    for (final m in landmarks) {
-      final r = _px(againstWall(markRect(m), room));
-      switch (m['type']) {
-        case 'bar':
-          _bar(canvas, barCounter(markRect(m), room));
-        case 'kitchen':
-          _kitchen(canvas, r);
-        case 'toilets':
-          _toilets(canvas, r);
-        case 'window':
-          _window(canvas, markRect(m), inside, thick);
-        case 'entrance':
-          _door(canvas, markRect(m), inside, thick);
+      final h = view.high;
+      _face(canvas, 0, openings);
+      canvas.drawPath(view.flat(_rect(Rect.fromLTRB(slab.left, slab.top, slab.right, room.top)), h), _fill(RoomInk.wallTop));
+      if (view.turned) _quad(canvas, [view.at(slab.right, room.top), view.at(slab.right, slab.top), view.at(slab.right, slab.top, h), view.at(slab.right, room.top, h)], RoomInk.wallRight);
+      _face(canvas, 3, openings);
+      _quad(canvas, [view.at(slab.left, slab.bottom), view.at(room.left, slab.bottom), view.at(room.left, slab.bottom, h), view.at(slab.left, slab.bottom, h)], RoomInk.wallFront);
+      canvas.drawPath(view.flat(_rect(Rect.fromLTRB(slab.left, slab.top, room.left, slab.bottom)), h), _fill(RoomInk.wallTop));
+      for (final o in openings) {
+        _onGround(canvas, o);
       }
     }
+
     final busy = [
-      // Le rectangle vraiment pris par une table et ses chaises, au milieu de sa case
-      for (final t in tables) Rect.fromLTWH(_n(t['x']) + .04, _n(t['y']) + .04, .92, .92),
+      for (final x in tables) Rect.fromCenter(center: x.center, width: .94 * view.scale, height: .94 * view.scale),
       for (final m in landmarks)
         if (m['type'] == 'entrance' || m['type'] == 'window') _toWall(markRect(m)) else againstWall(markRect(m), room),
     ];
-    if (!outdoor) {
-      for (final box in planters(room, landmarks, busy)) {
-        _planter(canvas, _px(box));
-        busy.add(box);
-      }
+    final r = .22 * view.scale;
+    // Une plante cache ce qui est derrière elle : quelques-unes, dans les coins seulement
+    final plants = plantSpots(room, busy, inset: r + .02, radius: r).where((s) => (s.dx - room.left < 1 || room.right - s.dx < 1) && (s.dy - room.top < 1 || room.bottom - s.dy < 1)).toList();
+
+    // Les ombres d'abord : aucune ne tombe sur un meuble
+    canvas.save();
+    canvas.clipPath(view.flat(_rect(room)));
+    for (final x in tables) {
+      if (x.chosen) canvas.drawPath(view.flat(Path()..addOval(Rect.fromCircle(center: x.center, radius: .6 * view.scale))), _fill(RoomInk.halo));
     }
-    for (final (i, s) in plantSpots(room, busy, inset: .24, radius: .2).indexed) {
-      drawPlant(canvas, _at(s.dx, s.dy), cell * (outdoor && i < 4 ? .3 : (i < 4 ? .25 : .19)), turn: i * .7);
+    for (final x in tables) {
+      _tableShade(canvas, x);
     }
+    _chairs(canvas, [for (final x in tables) ..._seats(x)], shade: true);
+    canvas.restore();
+
+    final things = <(double, VoidCallback)>[
+      for (final x in tables) (view.depth(x.center.dx, x.center.dy), () => _table(canvas, x)),
+      for (final p in plants) (view.depth(p.dx, p.dy), () => _plant(canvas, p, .42 * view.scale)),
+      for (final m in landmarks)
+        if (againstWall(markRect(m), room) case final Rect at)
+          switch (m['type']) {
+            'bar' => (view.depth(at.center.dx, at.center.dy), () => _bar(canvas, barCounter(markRect(m), room))),
+            'kitchen' => (view.depth(at.center.dx, at.center.dy), () => _kitchen(canvas, at)),
+            'toilets' => (view.depth(at.center.dx, at.center.dy), () => _toilets(canvas, at)),
+            _ => (0, () {}),
+          },
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    for (final (_, draw) in things) {
+      draw();
+    }
+    if (outdoor) _hedge(canvas, back: false);
   }
 
   /// Un repère du mur occupe aussi la place entre lui et ce mur.
@@ -238,489 +326,341 @@ class RoomPainter extends CustomPainter {
     _ => r,
   };
 
-  /// Les cotes d'un plan d'architecte : une ligne en haut et une à gauche, un trait à chaque pièce posée contre le mur.
-  /// Elles disent ce que contient le plan ; jamais des mètres, que l'application ne connaît pas.
-  void _dimensions(Canvas canvas, Rect inside, double thick) {
+  /// De grandes dalles claires, d'une case à une case et demie.
+  void _joints(Canvas canvas) {
     final pen = Paint()
-      ..color = RoomInk.pen
-      ..strokeWidth = 1;
-    final heavy = Paint()
-      ..color = RoomInk.pen
-      ..strokeWidth = 2;
-    final y = (inside.top - thick) / 2, x = (inside.left - thick) / 2;
-    final tops = {inside.left - thick, inside.right + thick}, lefts = {inside.top - thick, inside.bottom + thick};
-    for (final m in landmarks) {
-      final r = againstWall(markRect(m), room), p = _px(r);
-      if (wallSide(markRect(m), room) == 0 || r.top == room.top) tops.addAll([p.left, p.right]);
-      if (wallSide(markRect(m), room) == 3 || r.left == room.left) lefts.addAll([p.top, p.bottom]);
+      ..color = RoomInk.joint
+      ..strokeWidth = max(.8, view.cell * .014);
+    final step = outdoor ? .75 : 1.0 * view.scale.clamp(1, 1.3);
+    final nx = max(1, (room.width / step).round()), ny = max(1, (room.height / step).round());
+    for (var i = 1; i < nx; i++) {
+      final x = room.left + room.width * i / nx;
+      canvas.drawLine(view.at(x, room.top), view.at(x, room.bottom), pen);
     }
-    // Un repère au coin tombe sur le bout de la ligne : un seul trait
-    tops.removeWhere((t) => t != inside.left - thick && t != inside.right + thick && (t < inside.left + 6 || t > inside.right - 6));
-    lefts.removeWhere((t) => t != inside.top - thick && t != inside.bottom + thick && (t < inside.top + 6 || t > inside.bottom - 6));
-    canvas.drawLine(Offset(inside.left - thick - 4, y), Offset(inside.right + thick + 4, y), pen);
-    canvas.drawLine(Offset(x, inside.top - thick - 4), Offset(x, inside.bottom + thick + 4), pen);
-    for (final t in tops) {
-      canvas.drawLine(Offset(t, y - 5), Offset(t, inside.top - thick), pen);
-      canvas.drawLine(Offset(t - 3.5, y + 3.5), Offset(t + 3.5, y - 3.5), heavy);
+    for (var i = 1; i < ny; i++) {
+      final y = room.top + room.height * i / ny;
+      canvas.drawLine(view.at(room.left, y), view.at(room.right, y), pen);
     }
-    for (final t in lefts) {
-      canvas.drawLine(Offset(x - 5, t), Offset(inside.left - thick, t), pen);
-      canvas.drawLine(Offset(x - 3.5, t + 3.5), Offset(x + 3.5, t - 3.5), heavy);
-    }
-    void write(String? text, Offset c, double turn, double long) {
-      if (text == null || text.isEmpty) return;
-      final p = TextPainter(
-        text: TextSpan(text: text.toUpperCase(), style: letters),
-        textDirection: RegExp('[\u0600-\u06FF]').hasMatch(text) ? TextDirection.rtl : TextDirection.ltr,
-        maxLines: 1,
-        ellipsis: '…',
-      )..layout(maxWidth: max(20, long - 16));
-      canvas.save();
-      canvas.translate(c.dx, c.dy);
-      canvas.rotate(turn);
-      canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: p.width + 12, height: p.height), Paint()..color = RoomInk.paper);
-      p.paint(canvas, Offset(-p.width / 2, -p.height / 2));
-      canvas.restore();
-      p.dispose();
-    }
-
-    write(across, Offset(inside.center.dx, y), 0, inside.width);
-    write(along, Offset(x, inside.center.dy), -pi / 2, inside.height);
   }
 
-  /// Parquet en chevrons, bois pâle.
-  void _parquet(Canvas canvas, Rect r) {
-    canvas.drawRect(r, Paint()..color = RoomInk.floor);
-    final wide = max(20.0, cell * .46), plank = wide * .36;
-    final joints = Path(), light = Path(), dark = Path();
-    var col = 0;
-    for (var x = r.left; x < r.right; x += wide, col++) {
-      final lean = col.isEven ? wide * .8 : -wide * .8;
-      joints
-        ..moveTo(x, r.top)
-        ..lineTo(x, r.bottom);
-      var row = 0;
-      for (var y = r.top - wide; y < r.bottom + wide; y += plank, row++) {
-        final from = col.isEven ? y : y + wide * .8;
-        joints
-          ..moveTo(x, from)
-          ..lineTo(x + wide, from + lean);
-        final shade = (row * 7 + col * 5) % 9;
-        if (shade == 0 || shade == 4) {
-          (shade == 0 ? light : dark).addPolygon([Offset(x, from), Offset(x + wide, from + lean), Offset(x + wide, from + lean + plank), Offset(x, from + plank)], true);
-        }
+  /// Portes et fenêtres posées contre un mur. Sans fenêtre dessinée, le mur du fond et celui de gauche en reçoivent, pour le décor.
+  List<_Opening> _openings() {
+    final out = <_Opening>[];
+    for (final m in landmarks) {
+      if (m['type'] != 'window' && m['type'] != 'entrance') continue;
+      final r = markRect(m), side = wallSide(r, room);
+      if (side == null) continue;
+      final (a, b) = side.isEven ? (max(r.left, room.left + .05), min(r.right, room.right - .05)) : (max(r.top, room.top + .05), min(r.bottom, room.bottom - .05));
+      if (b - a > .1) out.add((side: side, from: a, to: b, door: m['type'] == 'entrance'));
+    }
+    if (dots || out.any((o) => !o.door)) return out;
+    final rooms = [
+      for (final m in landmarks)
+        if (m['type'] != 'window' && m['type'] != 'entrance') againstWall(markRect(m), room),
+    ];
+    for (final side in [0, 3]) {
+      final (start, end) = side == 0 ? (room.left, room.right) : (room.top, room.bottom);
+      final n = ((end - start) / 2.3).floor(), step = (end - start) / max(1, n);
+      for (var i = 0; i < n; i++) {
+        final c = start + step * (i + .5), o = (side: side, from: c - .68, to: c + .68, door: false);
+        final spot = side == 0 ? Rect.fromLTRB(o.from, room.top, o.to, room.top + .1) : Rect.fromLTRB(room.left, o.from, room.left + .1, o.to);
+        if (rooms.any(spot.overlaps) || out.any((d) => d.side == side && d.from < o.to + .1 && o.from < d.to + .1)) continue;
+        out.add(o);
       }
     }
-    canvas.drawPath(light, Paint()..color = const Color(0x47FFFFFF));
-    canvas.drawPath(dark, Paint()..color = const Color(0x127A5A2E));
+    return out;
+  }
+
+  static (double, double) _heights(_Opening o) => o.door ? (0, .88) : (.32, .84);
+
+  /// L'ombre des murs sur le sol, percée par le jour des fenêtres.
+  void _wallShade(Canvas canvas, List<_Opening> openings) {
+    final h = view.high, d = _sun(h);
+    Path cast(Offset a, Offset b, double low, double high) {
+      final l = _sun(low), k = _sun(high);
+      return Path()..addPolygon([a + l, b + l, b + k, a + k], true);
+    }
+
+    var dark = Path.combine(
+      PathOperation.union,
+      cast(room.topLeft, room.topRight + Offset(d.dx.abs(), 0), 0, h),
+      cast(room.topLeft - Offset(0, d.dy.abs()), room.bottomLeft + Offset(0, d.dy.abs()), 0, h),
+    );
+    for (final o in openings) {
+      if (o.side != 0 && o.side != 3) continue;
+      final (low, high) = _heights(o);
+      Offset p(double k) => o.side == 0 ? Offset(k, room.top) : Offset(room.left, k);
+      dark = Path.combine(PathOperation.difference, dark, cast(p(o.from), p(o.to), low * h, high * h));
+    }
     canvas.drawPath(
-      joints,
+      view.flat(dark),
       Paint()
-        ..color = RoomInk.joint
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = .8,
+        ..color = RoomInk.shade.withValues(alpha: .15)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, max(1, view.cell * .02)),
     );
   }
 
-  /// Dalles de pierre, décalées d'une rangée à l'autre.
-  void _slabs(Canvas canvas, Rect r) {
-    canvas.drawRect(r, Paint()..color = RoomInk.slab);
-    final h = max(16.0, cell * .5), w = h * 1.6;
-    final line = Paint()
-      ..color = RoomInk.slabLine
-      ..strokeWidth = 1.2;
-    final light = Paint()..color = const Color(0x59FFFFFF), dark = Paint()..color = const Color(0x0F141F3D);
-    var row = 0;
-    for (var y = r.top; y < r.bottom; y += h, row++) {
-      canvas.drawLine(Offset(r.left, y), Offset(r.right, y), line);
-      var k = 0;
-      for (var x = r.left - (row.isOdd ? w / 2 : 0); x < r.right; x += w, k++) {
-        final shade = (row * 5 + k * 3) % 7;
-        if (shade == 0 || shade == 3) canvas.drawRect(Rect.fromLTWH(x, y, w, h), shade == 0 ? light : dark);
-        canvas.drawLine(Offset(x, y), Offset(x, y + h), line);
+  /// La face intérieure du mur du fond (0) ou de gauche (3), avec ses ouvertures.
+  void _face(Canvas canvas, int side, List<_Opening> openings) {
+    if (side == 3 && !view.turned) return; // De face, on n'en voit que l'épaisseur
+    final h = view.high;
+    Offset p(double k, double z) => side == 0 ? view.at(k, room.top, z * h) : view.at(room.left, k, z * h);
+    final (a, b) = side == 0 ? (room.left, room.right + (view.turned ? 0 : _thick)) : (room.top, room.bottom);
+    _quad(canvas, [p(a, 0), p(b, 0), p(b, 1), p(a, 1)], side == 0 ? RoomInk.wallBack : RoomInk.wallLeft);
+    final frame = Paint()
+      ..color = RoomInk.navy
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = max(1.4, view.cell * view.scale * .028);
+    for (final o in openings) {
+      if (o.side != side) continue;
+      final (low, high) = _heights(o);
+      final shape = Path()..addPolygon([p(o.from, low), p(o.to, low), p(o.to, high), p(o.from, high)], !o.door);
+      canvas.drawPath(shape, _fill(o.door ? RoomInk.air : RoomInk.glass));
+      if (o.door) {
+        // Le montant du haut et des côtés ; en bas on passe
+        canvas.drawPath(Path()..addPolygon([p(o.from, 0), p(o.from, high), p(o.to, high), p(o.to, 0)], false), frame);
+      } else {
+        canvas.drawPath(shape, frame);
+        final c = (o.from + o.to) / 2;
+        canvas.drawLine(p(c, low), p(c, high), frame);
       }
     }
   }
 
-  /// Une haie taillée autour de la terrasse.
-  void _hedge(Canvas canvas, Rect r, double thick) {
-    final step = thick * .8, paint = Paint();
-    var i = 0;
-    void bush(double x, double y) {
-      paint.color = const [RoomInk.leaf, RoomInk.leafLight, Color(0xFF5E9450)][i++ % 3];
-      canvas.drawCircle(Offset(x, y), thick * .62, paint);
-    }
-
-    for (var x = r.left; x <= r.right + .5; x += step) {
-      bush(x, r.top);
-      bush(x, r.bottom);
-    }
-    for (var y = r.top + step; y < r.bottom; y += step) {
-      bush(r.left, y);
-      bush(r.right, y);
-    }
+  /// Le tapis d'une porte, et les ouvertures des murs bas de devant et de droite.
+  void _onGround(Canvas canvas, _Opening o) {
+    final t = _thick, deep = .34 * view.scale;
+    Rect along(double near, double far) => switch (o.side) {
+      0 => Rect.fromLTRB(o.from, room.top + near, o.to, room.top + far),
+      1 => Rect.fromLTRB(room.right - far, o.from, room.right - near, o.to),
+      2 => Rect.fromLTRB(o.from, room.bottom - far, o.to, room.bottom - near),
+      _ => Rect.fromLTRB(room.left + near, o.from, room.left + far, o.to),
+    };
+    if (o.side == 1 || o.side == 2) canvas.drawPath(view.flat(_rect(along(-t, 0))), _fill(o.door ? RoomInk.mat : RoomInk.glass));
+    if (o.door) canvas.drawPath(view.flat(Path()..addRRect(RRect.fromRectAndRadius(along(.05, deep).deflate(.03), Radius.circular(.04 * view.scale)))), _fill(RoomInk.mat));
   }
 
-  /// Un tapis sous les grandes tables, quand il a la place.
-  void _rugs(Canvas canvas) {
-    if (outdoor) return;
-    for (final t in tables) {
-      if (_n(t['seats']) < 6) continue;
-      final own = Rect.fromLTWH(_n(t['x']) + .04, _n(t['y']) + .04, .92, .92), r = own.inflate(.16);
-      if (r.left < room.left || r.top < room.top || r.right > room.right || r.bottom > room.bottom) continue;
-      if (tables.any((o) => !identical(o, t) && r.overlaps(Rect.fromLTWH(_n(o['x']) + .04, _n(o['y']) + .04, .92, .92)))) continue;
-      if (landmarks.any((m) => m['type'] != 'window' && r.overlaps(againstWall(markRect(m), room)))) continue;
-      final p = _px(r), edge = Paint()
-        ..color = RoomInk.rugLine
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1;
-      if (t['shape'] == 'round') {
-        canvas
-          ..drawOval(p, Paint()..color = RoomInk.rug)
-          ..drawOval(p.deflate(1), edge)
-          ..drawOval(p.deflate(cell * .06), edge);
-        continue;
-      }
-      canvas
-        ..drawRect(p, Paint()..color = RoomInk.rug)
-        ..drawRect(p.deflate(1), edge)
-        ..drawRect(p.deflate(cell * .07), edge);
-      // Une frise de petits losanges entre les deux filets
-      final d = cell * .018, motif = Paint()..color = RoomInk.rugLine;
-      void lozenge(double x, double y) => canvas.drawPath(Path()..addPolygon([Offset(x - d, y), Offset(x, y - d), Offset(x + d, y), Offset(x, y + d)], true), motif);
-      for (var x = p.left + cell * .1; x < p.right - cell * .06; x += cell * .08) {
-        lozenge(x, p.top + cell * .038);
-        lozenge(x, p.bottom - cell * .038);
-      }
-      for (var y = p.top + cell * .1; y < p.bottom - cell * .06; y += cell * .08) {
-        lozenge(p.left + cell * .038, y);
-        lozenge(p.right - cell * .038, y);
-      }
-    }
+  Path _shapeOf(RoomTable t) {
+    final s = RoomTable.sizeOf(t.shape, t.rotated, t.seats) * view.scale, r = Rect.fromCenter(center: t.center, width: s.width, height: s.height);
+    return t.shape == 'round' ? (Path()..addOval(r)) : (Path()..addRRect(RRect.fromRectAndRadius(r, Radius.circular(.1 * view.scale))));
   }
 
-  /// Lumière chaude à l'entrée, comme une lampe au-dessus de la porte.
-  void _glow(Canvas canvas, Rect m, Rect inside) {
-    final side = wallSide(m, room);
-    if (side == null) return;
-    final c = _px(m).center;
-    _warm(canvas, [Offset(c.dx, inside.top), Offset(inside.right, c.dy), Offset(c.dx, inside.bottom), Offset(inside.left, c.dy)][side], cell * 1.5);
-  }
-
-  void _warm(Canvas canvas, Offset c, double r) => canvas.drawCircle(
-    c,
-    r,
-    Paint()..shader = const RadialGradient(colors: [Color(0xB3FFE9B0), Color(0x4DFFE3A0), Color(0x00FFE3A0)], stops: [0, .45, 1]).createShader(Rect.fromCircle(center: c, radius: r)),
+  void _tableShade(Canvas canvas, RoomTable t) => canvas.drawPath(
+    view.flat(_shapeOf(t).shift(_sun(view.tableTop))),
+    Paint()
+      ..color = RoomInk.shade.withValues(alpha: .24)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, max(1, view.cell * .025)),
   );
 
-  /// Un bac de verdure le long du mur.
-  void _planter(Canvas canvas, Rect r) {
-    canvas.drawRect(r, Paint()..color = RoomInk.pot);
-    canvas.drawRect(
-      r,
-      Paint()
-        ..color = RoomInk.wall
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
+  /// Chaises d'une table : place au sol, côté du dossier, taille, couleur.
+  List<_Seat> _seats(RoomTable t) {
+    final s = view.scale, box = RoomTable.sizeOf(t.shape, t.rotated, t.seats) * s, w = box.width, h = box.height;
+    final n = min(t.seats, 20), first = (n / 2).ceil(), lit = min(n, t.people ?? n);
+    final round = t.shape == 'round', gap = .1 * s;
+    // Des chaises plus petites quand elles sont serrées
+    final room = round ? pi * (w + 2 * gap) / max(1, n) : (t.rotated ? h : w) * 1.04 / max(1, first);
+    final size = min(1.0, room / (.4 * view.unit));
+    return [
+      for (var i = 0; i < n; i++)
+        () {
+          final color = i < lit ? t.chairs : RoomInk.seat;
+          if (round) {
+            final a = 2 * pi * i / n - pi / 2;
+            return (at: t.center + Offset(cos(a) * (w / 2 + gap), sin(a) * (h / 2 + gap)), back: a, size: size, color: color);
+          }
+          // Une personne d'un côté, la suivante en face
+          final near = i.isEven, k = near ? first : n - first, along = ((i ~/ 2 + .5) / k - .5) * 1.02, side = near ? -1 : 1;
+          // Devant la table, la chaise se glisse sous le plateau
+          final tuck = t.rotated || near ? gap : gap * (view.turned ? .7 : .35);
+          return t.rotated
+              ? (at: t.center + Offset(side * (w / 2 + gap), along * h), back: near ? pi : 0.0, size: size, color: color)
+              : (at: t.center + Offset(along * w, side * (h / 2 + tuck)), back: side * pi / 2, size: size, color: color);
+        }(),
+    ];
+  }
+
+  void _chairs(Canvas canvas, List<_Seat> seats, {bool shade = false}) {
+    if (seats.isEmpty) return;
+    final image = RoomSprites.chairs, u = view.unit * view.cell;
+    if (image == null) {
+      for (final s in seats) {
+        final c = view.at(s.at.dx, s.at.dy, shade ? 0 : .34 * view.unit), r = .19 * u * s.size;
+        canvas.drawOval(Rect.fromCenter(center: c, width: 2 * r, height: 1.7 * r), _fill(shade ? RoomInk.shade.withValues(alpha: .15) : s.color));
+      }
+      return;
+    }
+    // L'image d'une chaise : 160 points de côté pour .8 unité ; son ombre : 1,3 unité
+    final wide = shade ? 1.3 : .8;
+    final (ax, ay) = shade ? (.331, .437) : (.5, .701);
+    canvas.drawAtlas(
+      image,
+      [for (final s in seats) RSTransform.fromComponents(rotation: 0, scale: wide * u * s.size / 160, anchorX: ax * 160, anchorY: ay * 160, translateX: view.at(s.at.dx, s.at.dy).dx, translateY: view.at(s.at.dx, s.at.dy).dy)],
+      [
+        for (final s in seats)
+          if ((view.heading(s.back) / (pi / 16)).round() % 32 case final int k) Rect.fromLTWH(k % 8 * 160.0, k ~/ 8 * 160.0 + (shade ? 640 : 0), 160, 160),
+      ],
+      [for (final s in seats) shade ? RoomInk.shade.withValues(alpha: .62) : s.color],
+      BlendMode.modulate,
+      null,
+      Paint()..filterQuality = FilterQuality.medium,
     );
-    final across = r.width >= r.height, long = across ? r.width : r.height, d = across ? r.height : r.width;
-    final n = max(1, (long / (d * .95)).round());
-    for (var i = 0; i < n; i++) {
-      final k = (i + .5) / n * long;
-      drawPlant(canvas, across ? Offset(r.left + k, r.center.dy) : Offset(r.center.dx, r.top + k), d * .72, turn: i * 1.1, pot: false);
+  }
+
+  void _table(Canvas canvas, RoomTable t) {
+    final seats = _seats(t)..sort((a, b) => view.depth(a.at.dx, a.at.dy).compareTo(view.depth(b.at.dx, b.at.dy)));
+    final here = view.depth(t.center.dx, t.center.dy);
+    _chairs(canvas, [for (final s in seats) if (view.depth(s.at.dx, s.at.dy) < here) s]);
+    // Le pied, puis le plateau et son épaisseur
+    final z = view.tableTop, thick = .055 * view.unit, r = .05 * view.unit * view.cell;
+    final foot = view.at(t.center.dx, t.center.dy), top = view.at(t.center.dx, t.center.dy, z - thick);
+    canvas.drawOval(Rect.fromCenter(center: foot, width: r * 7, height: r * 5), _fill(RoomInk.navy));
+    canvas.drawRect(Rect.fromLTRB(foot.dx - r, top.dy, foot.dx + r, foot.dy), _fill(RoomInk.navy));
+    final shape = _shapeOf(t), edge = Color.lerp(t.top, RoomInk.shade, .28)!;
+    for (var i = 0; i < 4; i++) {
+      canvas.drawPath(view.flat(shape, z - thick * (1 - i / 4)), _fill(edge));
+    }
+    final face = view.flat(shape, z), box = face.getBounds();
+    canvas.drawPath(
+      face,
+      Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.lerp(t.top, Colors.white, .16)!, t.top]).createShader(box),
+    );
+    _chairs(canvas, [for (final s in seats) if (view.depth(s.at.dx, s.at.dy) >= here) s]);
+  }
+
+  /// Une image de plante posée au sol. [size] : son échelle, en cases pour une unité.
+  void _sprite(Canvas canvas, Rect from, Offset spot, double wide, double ax, double ay) {
+    final image = RoomSprites.plants, c = view.at(spot.dx, spot.dy), w = wide * view.cell;
+    if (image == null) {
+      canvas.drawCircle(c, w * .12, _fill(const Color(0xFF8FA9A0)));
+      return;
+    }
+    canvas.drawImageRect(image, from, Rect.fromLTWH(c.dx - ax * w, c.dy - ay * w, w, w), Paint()..filterQuality = FilterQuality.medium);
+  }
+
+  void _plant(Canvas canvas, Offset at, double size) => _sprite(canvas, const Rect.fromLTWH(0, 0, 384, 384), at, 3.4 * size, .353, .512);
+  void _bush(Canvas canvas, Offset at, double size) => _sprite(canvas, const Rect.fromLTWH(384, 0, 160, 160), at, 1.2 * size, .417, .572);
+
+  /// Une haie taillée autour de la terrasse : le fond et la gauche avant les tables, le reste après.
+  void _hedge(Canvas canvas, {required bool back}) {
+    const step = .3;
+    final r = room.inflate(_thick * .4);
+    final doors = [
+      for (final m in landmarks)
+        if (m['type'] == 'entrance') _toWall(markRect(m)).inflate(.12),
+    ];
+    final spots = <Offset>[
+      for (var x = r.left; x <= r.right + .01; x += step) Offset(x, back ? r.top : r.bottom),
+      for (var y = r.top + step; y < r.bottom; y += step) Offset(back ? r.left : r.right, y),
+    ]..sort((a, b) => view.depth(a.dx, a.dy).compareTo(view.depth(b.dx, b.dy)));
+    for (final s in spots) {
+      if (!doors.any((d) => d.contains(s))) _bush(canvas, s, .52);
     }
   }
 
   void _terrace(Canvas canvas, Rect r) {
-    canvas.drawRect(r, Paint()..color = const Color(0xFFDDE6D3));
-    final line = Paint()
-      ..color = const Color(0x334F7F45)
-      ..strokeWidth = 1;
-    for (var x = r.left; x < r.right; x += max(8, cell * .16)) {
-      canvas.drawLine(Offset(x, r.top), Offset(x, r.bottom), line);
+    canvas.drawPath(view.flat(_rect(r)), _fill(const Color(0xFFDFE8F6)));
+    final pen = Paint()
+      ..color = const Color(0xFFC6D4EA)
+      ..strokeWidth = max(.8, view.cell * .014);
+    for (var x = r.left; x < r.right; x += .2) {
+      canvas.drawLine(view.at(x, r.top), view.at(x, r.bottom), pen);
     }
-    // Une haie basse tout autour
-    final step = max(7.0, cell * .13), leaf = Paint();
-    void bush(double x, double y, int i) {
-      leaf.color = i.isEven ? RoomInk.leaf : RoomInk.leafLight;
-      canvas.drawCircle(Offset(x, y), step * .55, leaf);
-    }
-
-    var i = 0;
-    for (var x = r.left + step / 2; x < r.right; x += step) {
-      bush(x, r.top + step * .5, i);
-      bush(x, r.bottom - step * .5, ++i);
-    }
-    for (var y = r.top + step * 1.5; y < r.bottom - step; y += step) {
-      bush(r.left + step * .5, y, i);
-      bush(r.right - step * .5, y, ++i);
+    for (var x = r.left + .12; x < r.right; x += .3) {
+      _bush(canvas, Offset(x, r.top + .12), .42);
     }
   }
 
-  /// Le jour qui entre par une fenêtre, posé sur le parquet.
-  void _light(Canvas canvas, Rect m, Rect inside) {
-    final side = wallSide(m, room);
-    if (side == null) return;
-    final r = _px(m), depth = cell * 1.9, lean = cell * .6;
-    final path = switch (side) {
-      0 => Path()..addPolygon([Offset(r.left, inside.top), Offset(r.right, inside.top), Offset(r.right + lean, inside.top + depth), Offset(r.left + lean, inside.top + depth)], true),
-      2 => Path()..addPolygon([Offset(r.left, inside.bottom), Offset(r.right, inside.bottom), Offset(r.right + lean, inside.bottom - depth), Offset(r.left + lean, inside.bottom - depth)], true),
-      1 => Path()..addPolygon([Offset(inside.right, r.top), Offset(inside.right, r.bottom), Offset(inside.right - depth, r.bottom + lean), Offset(inside.right - depth, r.top + lean)], true),
-      _ => Path()..addPolygon([Offset(inside.left, r.top), Offset(inside.left, r.bottom), Offset(inside.left + depth, r.bottom + lean), Offset(inside.left + depth, r.top + lean)], true),
-    };
-    _warm(canvas, [Offset(r.center.dx, inside.top), Offset(inside.right, r.center.dy), Offset(r.center.dx, inside.bottom), Offset(inside.left, r.center.dy)][side], cell * 1.7);
-    final (from, to) = switch (side) {
-      0 => (Alignment.topCenter, Alignment.bottomCenter),
-      1 => (Alignment.centerRight, Alignment.centerLeft),
-      2 => (Alignment.bottomCenter, Alignment.topCenter),
-      _ => (Alignment.centerLeft, Alignment.centerRight),
-    };
-    canvas.drawPath(path, Paint()..shader = LinearGradient(begin: from, end: to, colors: const [Color(0xCCFFFBEB), Color(0x00FFFBEB)]).createShader(path.getBounds()));
-  }
-
-  /// Le morceau de mur face à un repère.
-  Rect _segment(Rect m, int side, Rect inside, double thick) {
-    final r = _px(m);
-    return switch (side) {
-      0 => Rect.fromLTRB(r.left, inside.top - thick, r.right, inside.top),
-      1 => Rect.fromLTRB(inside.right, r.top, inside.right + thick, r.bottom),
-      2 => Rect.fromLTRB(r.left, inside.bottom, r.right, inside.bottom + thick),
-      _ => Rect.fromLTRB(inside.left - thick, r.top, inside.left, r.bottom),
-    };
-  }
-
-  void _window(Canvas canvas, Rect m, Rect inside, double thick) {
-    final side = wallSide(m, room);
-    final across = m.width >= m.height;
-    final r = side == null ? Rect.fromCenter(center: _px(m).center, width: across ? _px(m).width : thick, height: across ? thick : _px(m).height) : _segment(m, side, inside, thick);
-    canvas.drawRect(r, Paint()..color = Colors.white);
-    final line = Paint()
-      ..color = RoomInk.glass
-      ..strokeWidth = max(1.5, thick * .3);
-    r.width >= r.height ? canvas.drawLine(r.centerLeft, r.centerRight, line) : canvas.drawLine(r.topCenter, r.bottomCenter, line);
-    canvas.drawRect(
-      r,
-      Paint()
-        ..color = RoomInk.wall
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
-    );
-  }
-
-  /// Une ouverture dans le mur et l'arc de la porte, comme sur un plan d'architecte.
-  void _door(Canvas canvas, Rect m, Rect inside, double thick) {
-    final r = _px(m);
-    final side = wallSide(m, room);
-    final leaf = Paint()
-      ..color = RoomInk.wall
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = max(1.5, cell * .025);
-    // Dessiné comme si la porte était en bas, puis tourné vers son mur
-    final along = side == null || side.isEven ? r.width : r.height;
-    final half = min(along / 2, cell * .55);
-    final middle = switch (side) {
-      0 => Offset(r.center.dx, inside.top),
-      1 => Offset(inside.right, r.center.dy),
-      3 => Offset(inside.left, r.center.dy),
-      2 => Offset(r.center.dx, inside.bottom),
-      _ => Offset(r.center.dx, r.bottom),
-    };
-    canvas.save();
-    canvas.translate(middle.dx, middle.dy);
-    canvas.rotate(switch (side) {
-      0 => pi,
-      1 => -pi / 2,
-      3 => pi / 2,
-      _ => 0,
-    });
-    if (side != null) {
-      canvas.drawRect(Rect.fromLTRB(-half, -.5, half, thick + 1), Paint()..color = RoomInk.paper);
-    } else {
-      canvas.drawLine(Offset(-half, 0), Offset(half, 0), leaf);
-    }
-    for (final s in [-1.0, 1.0]) {
-      canvas.drawLine(Offset(s * half, 0), Offset(s * half, -half), leaf);
-      final box = Rect.fromCircle(center: Offset(s * half, 0), radius: half);
-      final arc = Path()
-        ..moveTo(s * half, 0)
-        ..arcTo(box, -pi / 2, s < 0 ? pi / 2 : -pi / 2, false)
-        ..close();
-      canvas.drawPath(arc, Paint()..color = const Color(0x66FFFFFF));
-      canvas.drawArc(box, -pi / 2, s < 0 ? pi / 2 : -pi / 2, false, leaf..strokeWidth = 1);
-      leaf.strokeWidth = max(1.5, cell * .025);
-    }
-    canvas.restore();
-  }
-
-  /// Comptoir : plateau de pierre, façade en bois, tabourets du côté de la salle.
-  void _bar(Canvas canvas, (Rect, int) counter) {
-    final body = _px(counter.$1), side = counter.$2, across = side.isEven;
-    final room = [body.top, body.right, body.bottom, body.left][side];
-    final out = side == 1 || side == 2 ? 1.0 : -1.0;
-    final gap = cell * .34, seat = cell * .085, long = across ? body.width : body.height;
-    for (var d = gap / 2 + (long % gap) / 2; d < long; d += gap) {
-      final c = across ? Offset(body.left + d, room + out * seat * 1.2) : Offset(room + out * seat * 1.2, body.top + d);
-      canvas.drawCircle(c.translate(0, 1.5), seat, Paint()..color = const Color(0x40141F3D));
-      canvas.drawCircle(c, seat, Paint()..color = RoomInk.wood);
-      canvas.drawCircle(
-        c,
-        seat,
-        Paint()
-          ..color = RoomInk.woodEdge
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
-      );
-    }
-    final shape = RRect.fromRectAndRadius(body, Radius.circular(cell * .06));
-    _shadow(canvas, shape);
-    canvas.drawRRect(shape, Paint()..color = RoomInk.woodEdge);
-    canvas.drawRRect(RRect.fromRectAndRadius(body.deflate(max(2, cell * .045)), Radius.circular(cell * .04)), Paint()..color = RoomInk.stone);
-  }
-
-  void _tiles(Canvas canvas, Rect r) {
-    canvas.drawRect(r, Paint()..color = RoomInk.tile);
-    final line = Paint()
-      ..color = RoomInk.tileLine
-      ..strokeWidth = 1;
-    final step = max(8.0, cell * .2);
-    for (var x = r.left + step; x < r.right; x += step) {
-      canvas.drawLine(Offset(x, r.top), Offset(x, r.bottom), line);
-    }
-    for (var y = r.top + step; y < r.bottom; y += step) {
-      canvas.drawLine(Offset(r.left, y), Offset(r.right, y), line);
-    }
-  }
-
-  void _walls(Canvas canvas, Rect r) => canvas.drawRect(
-    r,
+  void _shadeOf(Canvas canvas, Rect r, double z) => canvas.drawPath(
+    view.flat(Path.combine(PathOperation.union, _rect(r), _rect(r.shift(_sun(z))))),
     Paint()
-      ..color = RoomInk.wall
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = max(3.5, cell * .07),
+      ..color = RoomInk.shade.withValues(alpha: .16)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, max(1, view.cell * .03)),
   );
 
-  /// Carrelage, plan de travail, plaque et évier.
-  void _kitchen(Canvas canvas, Rect r) {
-    _tiles(canvas, r);
-    final d = min(cell * .3, r.height * .34);
-    final top = Rect.fromLTWH(r.left, r.top, r.width, d);
-    canvas.drawRect(top, Paint()..color = RoomInk.steel);
-    canvas.drawRect(top.deflate(1.5), Paint()..color = RoomInk.stone);
-    final hob = Rect.fromLTWH(r.left + d * .4, r.top + d * .16, d * 1.3, d * .68);
-    canvas.drawRRect(RRect.fromRectAndRadius(hob, const Radius.circular(2)), Paint()..color = RoomInk.wall);
-    for (final x in [.28, .72]) {
-      canvas.drawCircle(
-        Offset(hob.left + hob.width * x, hob.center.dy),
-        d * .19,
-        Paint()
-          ..color = RoomInk.steel
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2,
-      );
+  /// Comptoir : façade bleu nuit, plateau clair, tabourets du côté de la salle.
+  void _bar(Canvas canvas, (Rect, int) counter) {
+    final (r, side) = counter;
+    final z = .62 * view.unit, seat = .1 * view.scale;
+    _shadeOf(canvas, r, z);
+    void stools() {
+      final long = side.isEven ? r.width : r.height, n = (long / (.36 * view.scale)).floor();
+      for (var i = 0; i < n; i++) {
+        final k = (i + .5) / n * long, out = seat * 1.5;
+        final at = switch (side) {
+          0 => Offset(r.left + k, r.top - out),
+          1 => Offset(r.right + out, r.top + k),
+          2 => Offset(r.left + k, r.bottom + out),
+          _ => Offset(r.left - out, r.top + k),
+        };
+        final foot = view.at(at.dx, at.dy), top = view.at(at.dx, at.dy, .42 * view.unit), w = seat * view.cell;
+        canvas.drawOval(Rect.fromCenter(center: foot, width: w * 1.5, height: w * 1.1), _fill(RoomInk.shade.withValues(alpha: .25)));
+        canvas.drawRect(Rect.fromLTRB(foot.dx - w * .12, top.dy, foot.dx + w * .12, foot.dy), _fill(RoomInk.navy));
+        canvas.drawOval(Rect.fromCenter(center: top.translate(0, w * .22), width: w * 2, height: w * 1.6), _fill(const Color(0xFF9FB2D6)));
+        canvas.drawOval(Rect.fromCenter(center: top, width: w * 2, height: w * 1.6), _fill(const Color(0xFFC9D7F0)));
+      }
     }
-    if (r.width > d * 3.6) {
-      final sink = Rect.fromLTWH(r.right - d * 1.4, r.top + d * .2, d, d * .6);
-      canvas.drawRRect(RRect.fromRectAndRadius(sink, Radius.circular(d * .15)), Paint()..color = RoomInk.glass.withValues(alpha: .45));
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(sink, Radius.circular(d * .15)),
-        Paint()
-          ..color = RoomInk.wall
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
-      );
-    }
-    _walls(canvas, r);
+
+    if (side == 0 || side == 3) stools();
+    _box(canvas, r, 0, z, front: const Color(0xFF2B416F), right: RoomInk.navy);
+    canvas.drawPath(view.flat(_rect(r.deflate(.05)), z), _fill(Colors.white));
+    if (side == 1 || side == 2) stools();
   }
 
-  void _toilets(Canvas canvas, Rect r) {
-    _tiles(canvas, r);
-    final u = min(cell, min(r.width, r.height)) / 100;
-    final white = Paint()..color = Colors.white;
-    final line = Paint()
-      ..color = RoomInk.wall
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    final n = max(1, (r.width / (cell * .6)).floor());
+  /// Une pièce fermée par des cloisons basses, son sol carrelé.
+  void _closed(Canvas canvas, Rect r, VoidCallback inside) {
+    final t = .07 * view.scale, z = .42 * view.high;
+    canvas.drawPath(view.flat(_rect(r)), _fill(RoomInk.tile));
+    final pen = Paint()
+      ..color = RoomInk.joint
+      ..strokeWidth = .8;
+    for (var x = r.left + .25; x < r.right; x += .25) {
+      canvas.drawLine(view.at(x, r.top), view.at(x, r.bottom), pen);
+    }
+    for (var y = r.top + .25; y < r.bottom; y += .25) {
+      canvas.drawLine(view.at(r.left, y), view.at(r.right, y), pen);
+    }
+    if (r.top > room.top) _box(canvas, Rect.fromLTRB(r.left, r.top, r.right, r.top + t), 0, z, front: RoomInk.wallBack);
+    if (r.left > room.left) _box(canvas, Rect.fromLTRB(r.left, r.top, r.left + t, r.bottom), 0, z);
+    inside();
+    if (r.right < room.right) _box(canvas, Rect.fromLTRB(r.right - t, r.top, r.right, r.bottom), 0, z);
+    if (r.bottom < room.bottom) _box(canvas, Rect.fromLTRB(r.left, r.bottom - t, r.right, r.bottom), 0, z);
+  }
+
+  /// Plan de travail, plaque et évier.
+  void _kitchen(Canvas canvas, Rect r) => _closed(canvas, r, () {
+    final d = min(.36, r.height * .36), z = .5 * view.unit, top = Rect.fromLTWH(r.left + .08, r.top + .08, r.width - .16, d);
+    _box(canvas, top, 0, z, top: Colors.white, front: RoomInk.steel, right: RoomInk.mat);
+    canvas.drawPath(view.flat(_rect(Rect.fromLTWH(top.left + .1, top.top + d * .18, min(.46, top.width * .4), d * .62)), z), _fill(RoomInk.navy));
+    if (top.width > 1.1) canvas.drawPath(view.flat(_rect(Rect.fromLTWH(top.right - .42, top.top + d * .2, .32, d * .58)), z), _fill(RoomInk.glass));
+  });
+
+  void _toilets(Canvas canvas, Rect r) => _closed(canvas, r, () {
+    final n = max(1, (r.width / .6).floor()), z = .3 * view.unit, k = min(1.0, r.height);
     for (var i = 0; i < n; i++) {
       final x = r.left + r.width * (i + .5) / n;
-      final tank = Rect.fromCenter(center: Offset(x, r.top + 13 * u), width: 26 * u, height: 9 * u);
-      final bowl = Rect.fromCenter(center: Offset(x, r.top + 30 * u), width: 20 * u, height: 26 * u);
+      _box(canvas, Rect.fromCenter(center: Offset(x, r.top + .14 * k), width: .26 * k, height: .09 * k), 0, z * 1.5, top: Colors.white);
+      final bowl = Path()..addOval(Rect.fromCenter(center: Offset(x, r.top + .32 * k), width: .2 * k, height: .26 * k));
       canvas
-        ..drawRect(tank, white)
-        ..drawRect(tank, line)
-        ..drawOval(bowl, white)
-        ..drawOval(bowl, line);
-      if (i > 0) canvas.drawLine(Offset(r.left + r.width * i / n, r.top), Offset(r.left + r.width * i / n, r.top + 48 * u), line);
+        ..drawPath(view.flat(bowl), _fill(RoomInk.steel))
+        ..drawPath(view.flat(bowl, z), _fill(Colors.white))
+        ..drawPath(
+          view.flat(bowl, z),
+          Paint()
+            ..color = RoomInk.steel
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1,
+        );
     }
-    _walls(canvas, r);
-  }
-
-  static void _shadow(Canvas canvas, RRect shape) => canvas.drawRRect(
-    shape.shift(const Offset(0, 2.5)),
-    Paint()
-      ..color = const Color(0x4D141F3D)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
-  );
+  });
 
   // Les tables et les repères bougent sans changer de liste
   @override
   bool shouldRepaint(RoomPainter old) => true;
 }
 
-/// Une plante en pot vue du dessus.
-void drawPlant(Canvas canvas, Offset c, double r, {double turn = 0, bool pot = true}) {
-  canvas.drawCircle(
-    c.translate(0, r * .14),
-    r * .95,
-    Paint()
-      ..color = const Color(0x38141F3D)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * .22),
-  );
-  if (pot) {
-    canvas.drawCircle(c, r * .5, Paint()..color = RoomInk.potEdge);
-    canvas.drawCircle(c, r * .42, Paint()..color = RoomInk.pot);
-  }
-  void ring(int n, double length, double width, Color color, double shift) {
-    final paint = Paint()..color = color;
-    for (var i = 0; i < n; i++) {
-      canvas.save();
-      canvas.translate(c.dx, c.dy);
-      canvas.rotate(turn + shift + 2 * pi * i / n);
-      canvas.drawPath(
-        Path()
-          ..moveTo(0, 0)
-          ..quadraticBezierTo(length * .5, -width, length, 0)
-          ..quadraticBezierTo(length * .5, width, 0, 0),
-        paint,
-      );
-      canvas.restore();
-    }
-  }
+/// Une ouverture dans un mur : son côté (0 haut, 1 droite, 2 bas, 3 gauche), et d'où à où le long de ce mur.
+typedef _Opening = ({int side, double from, double to, bool door});
 
-  ring(13, r, r * .2, RoomInk.leaf, 0);
-  ring(11, r * .8, r * .17, const Color(0xFF5E9450), .25);
-  ring(8, r * .55, r * .15, RoomInk.leafLight, .1);
-}
-
-/// Une chaise vue du dessus, tournée vers la table : l'assise, puis le dossier arrondi. [angle] : du côté du dossier.
-void drawChair(Canvas canvas, Offset c, double r, double angle, Color color, {required bool lit}) {
-  canvas.save();
-  canvas.translate(c.dx, c.dy);
-  canvas.rotate(angle);
-  // Un fauteuil au trait : l'assise, deux accoudoirs et le dossier
-  final shell = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(r * .12, 0), width: r * 1.9, height: r * 2.1), Radius.circular(r * .6));
-  canvas.drawRRect(shell.shift(Offset(0, r * .16)), Paint()..color = const Color(0x40141F3D));
-  final fill = lit ? color : Colors.white;
-  final edge = lit ? Color.lerp(color, RoomInk.wall, .62)! : const Color(0xFF9AA5B8);
-  final pen = Paint()
-    ..color = edge
-    ..style = PaintingStyle.stroke
-    ..strokeCap = StrokeCap.round
-    ..strokeWidth = max(.8, r * .11);
-  canvas.drawRRect(shell, Paint()..color = Color.lerp(fill, RoomInk.wall, .14)!);
-  canvas.drawRRect(shell, pen);
-  final seat = RRect.fromRectAndRadius(Rect.fromLTRB(-r * .85, -r * .72, r * .62, r * .72), Radius.circular(r * .35));
-  canvas.drawRRect(seat, Paint()..color = fill);
-  canvas.drawRRect(seat, pen);
-  canvas.restore();
-}
+/// Une chaise : sa place, le côté de son dossier, sa taille et sa couleur.
+typedef _Seat = ({Offset at, double back, double size, Color color});
