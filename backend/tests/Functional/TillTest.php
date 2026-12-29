@@ -388,4 +388,20 @@ final class TillTest extends ApiTestCase
             self::assertSame([1, 2], [self::byName($list, 'Cappuccino')['top'], self::byName($list, 'Expresso')['top']]);
         }
     }
+
+    public function testTodaysGoalFollowsTheSales(): void
+    {
+        $this->loginAs($this->createCafe('Café du Port'));
+        $articles = array_column($this->api('GET', '/api/articles'), 'id', 'name');
+        $this->api('PATCH', '/api/articles/'.$articles['Expresso'], ['salePrice' => 1_500]);
+        $this->api('PATCH', '/api/articles/'.$articles['Cappuccino'], ['salePrice' => 3_000]);
+        self::assertNull(self::byName($this->api('GET', '/api/till')['articles'], 'Expresso')['goal']);
+        $this->api('PUT', '/api/team-goals', ['period' => 'day', 'items' => [['name' => 'Expresso', 'target' => 25]]]);
+        self::assertResponseIsSuccessful();
+        $this->api('POST', '/api/till/sell', ['lines' => [['articleId' => $articles['Expresso'], 'quantity' => 3]], 'payment' => 'cash']);
+        foreach ([$this->api('GET', '/api/till')['articles'], $this->api('GET', '/api/orders/articles')] as $list) {
+            self::assertSame(['place' => 1, 'target' => 25, 'sold' => 3], self::byName($list, 'Expresso')['goal']);
+            self::assertNull(self::byName($list, 'Cappuccino')['goal']);
+        }
+    }
 }

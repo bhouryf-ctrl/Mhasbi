@@ -4,15 +4,11 @@ namespace App\Controller\Api;
 
 use App\Api\Payload;
 use App\Entity\Article;
-use App\Entity\RegisterTicket;
-use App\Entity\SaleLine;
-use App\Entity\TableOrder;
-use App\Enum\OrderStatus;
+use App\Service\Analytics\GoalSales;
 use App\Service\Analytics\MenuMatrix;
 use App\Entity\Shift;
 use App\Entity\TeamGoal;
 use App\Entity\User;
-use App\Enum\DocumentStatus;
 use App\Exception\BusinessRuleException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -26,6 +22,9 @@ final class TeamGoalController extends ApiController
 {
     /** Semaines regardées pour proposer un objectif */
     private const WEEKS = 4;
+
+    #[\Symfony\Contracts\Service\Attribute\Required]
+    public GoalSales $sales;
 
     /** Objectifs validés du jour (?date=) et de sa semaine, avec la progression. Pour toute l'équipe. */
     #[Route('/api/team-goals', methods: ['GET'])]
@@ -77,7 +76,7 @@ final class TeamGoalController extends ApiController
         $history = [];
         $dates = [];
         foreach ($ranges as [$from, $to]) {
-            [$sold, $revenue, $amounts] = $this->sold($from, $to);
+            [$sold, $revenue, $amounts] = $this->sales->sold($this->cafe(), $from, $to);
             // Jour fermé ou sans ventes : ni dans la moyenne, ni dans l'historique
             if ([] === $sold) {
                 continue;
@@ -93,8 +92,8 @@ final class TeamGoalController extends ApiController
         }
         $periods = \count($revenues);
         $end = 'week' === $period ? $start->modify('+6 days') : $start;
-        [$now] = $this->sold($start, $end);
-        foreach ($this->live($start, $end)[0] as $name => $qty) {
+        [$now] = $this->sales->sold($this->cafe(), $start, $end);
+        foreach ($this->sales->live($this->cafe(), $start, $end)[0] as $name => $qty) {
             $now[$name] = ($now[$name] ?? 0) + $qty;
         }
         $totalMoney = max(1, array_sum($money));
@@ -188,8 +187,8 @@ final class TeamGoalController extends ApiController
 
     private function view(TeamGoal $goal, \DateTimeImmutable $day): array
     {
-        [$sold, $revenue] = $this->sold($goal->getStartsOn(), $goal->getEndsOn());
-        [$live, $liveRevenue, $byPerson] = $this->live($goal->getStartsOn(), $goal->getEndsOn());
+        [$sold, $revenue] = $this->sales->sold($this->cafe(), $goal->getStartsOn(), $goal->getEndsOn());
+        [$live, $liveRevenue, $byPerson] = $this->sales->live($this->cafe(), $goal->getStartsOn(), $goal->getEndsOn());
         foreach ($live as $name => $qty) {
             $sold[$name] = ($sold[$name] ?? 0) + $qty;
         }
@@ -247,30 +246,6 @@ final class TeamGoalController extends ApiController
             'validatedBy' => $goal->getValidatedBy(),
             'validatedAt' => $goal->getValidatedAt()->format(\DATE_ATOM),
         ];
-    }
-
-    /** @return array{0: array<string, int>, 1: int} quantités vendues par article (hors vente au poids) et ventes TTC */
-    private function sold(\DateTimeImmutable $from, \DateTimeImmutable $to): array
-    {
-        $rows = $this->em->createQueryBuilder()
-            ->select('COALESCE(a.name, l.label) AS name', 'SUM(l.quantity) AS qty', 'SUM(COALESCE(l.amount, 0)) AS amount', 'MAX(CASE WHEN a.soldByWeight = true THEN 1 ELSE 0 END) AS weighed')
-            ->from(SaleLine::class, 'l')->join('l.closure', 'c')->leftJoin('l.article', 'a')
-            ->where('c.cafe = :cafe AND c.status != :reading AND c.businessDate BETWEEN :from AND :to')
-            ->setParameter('cafe', $this->cafe())->setParameter('reading', DocumentStatus::Reading)
-            ->setParameter('from', $from)->setParameter('to', $to)
-            ->groupBy('name')->getQuery()->getArrayResult();
-        $sold = [];
-        $revenue = 0;
-        $amounts = [];
-        foreach ($rows as $r) {
-            $revenue += (int) $r['amount'];
-            if (!(int) $r['weighed']) {
-                $sold[(string) $r['name']] = (int) $r['qty'];
-                $amounts[(string) $r['name']] = (int) $r['amount'];
-            }
-        }
-
-        return [$sold, $revenue, $amounts];
     }
 
     /**
@@ -366,63 +341,6 @@ final class TeamGoalController extends ApiController
         }
 
         return array_values($shares);
-    }
-
-    /**
-     * Ventes pas encore comptées dans une fin de service (tickets de caisse, commandes à table), pour suivre
-     * l'objectif pendant le service ; et ce que chaque serveur a vendu (tickets et commandes, clos ou non).
-     *
-     * @return array{0: array<string, int>, 1: int, 2: array<int, array<string, int>>}
-     */
-    private function live(\DateTimeImmutable $from, \DateTimeImmutable $to): array
-    {
-        $open = [];
-        $revenue = 0;
-        $byPerson = [];
-        $names = [];
-        $name = function (?int $articleId, string $label) use (&$names): string {
-            if (null === $articleId) {
-                return $label;
-            }
-
-            return $names[$articleId] ??= $this->em->find(Article::class, $articleId)?->getName() ?? $label;
-        };
-        $add = static function (?User $who, bool $closed, string $n, int $qty, int $amount) use (&$open, &$revenue, &$byPerson): void {
-            if (!$closed) {
-                $open[$n] = ($open[$n] ?? 0) + $qty;
-                $revenue += $amount;
-            }
-            $emp = $who?->getEmployee()?->getId();
-            if (null !== $emp) {
-                $byPerson[$emp][$n] = ($byPerson[$emp][$n] ?? 0) + $qty;
-            }
-        };
-        $tickets = $this->em->createQueryBuilder()->select('t')->from(RegisterTicket::class, 't')
-            ->where('t.cafe = :cafe AND t.status = :paid AND t.businessDate BETWEEN :from AND :to')
-            ->setParameter('cafe', $this->cafe())->setParameter('paid', RegisterTicket::PAID)
-            ->setParameter('from', $from)->setParameter('to', $to)->getQuery()->getResult();
-        foreach ($tickets as $t) {
-            foreach ($t->getLines() as $l) {
-                $add($t->getSeller(), null !== $t->getClosure(), $name($l['articleId'] ?? null, (string) $l['label']), (int) $l['quantity'], (int) $l['quantity'] * (int) $l['unitPrice']);
-            }
-        }
-        $orders = $this->em->createQueryBuilder()->select('o')->from(TableOrder::class, 'o')
-            ->where('o.cafe = :cafe AND o.status IN (:ok) AND o.createdAt BETWEEN :from AND :to')
-            ->setParameter('cafe', $this->cafe())->setParameter('ok', [OrderStatus::Validated, OrderStatus::Served])
-            ->setParameter('from', $from->modify('-1 day'))->setParameter('to', $to->modify('+2 days'))->getQuery()->getResult();
-        $f = $from->format('Y-m-d');
-        $t2 = $to->format('Y-m-d');
-        foreach ($orders as $o) {
-            $day = $this->cafe()->businessDay($o->getCreatedAt())->format('Y-m-d');
-            if ($day < $f || $day > $t2) {
-                continue;
-            }
-            foreach ($o->getLines() as $l) {
-                $add($o->getTakenBy() ?? $o->getValidatedBy(), null !== $o->getClosure(), $l->getArticle()?->getName() ?? $l->getLabel(), $l->getQuantity(), $l->getQuantity() * $l->getUnitPrice());
-            }
-        }
-
-        return [$open, $revenue, $byPerson];
     }
 
     private static function period(?string $p): string

@@ -231,7 +231,10 @@ class _CategoryCard extends StatelessWidget {
 
 /// Nom d'une catégorie au-dessus de ses articles : dessin, nom, et un trait jusqu'au bord qui la sépare de la précédente.
 class CategoryTitle extends StatelessWidget {
-  const CategoryTitle({super.key, this.category = '', required this.label, this.icon});
+  const CategoryTitle({super.key, this.category = '', required this.label, this.icon, this.end});
+
+  /// Au bout de la ligne, « 62 % »
+  final String? end;
 
   final String category;
 
@@ -245,7 +248,7 @@ class CategoryTitle extends StatelessWidget {
     final color = p.isDark ? p.primary : Palette.blue;
     return Semantics(
       header: true,
-      label: label,
+      label: [label, ?end].join(', '),
       excludeSemantics: true,
       child: Row(
         children: [
@@ -254,6 +257,7 @@ class CategoryTitle extends StatelessWidget {
           ConstrainedBox(constraints: const BoxConstraints(maxWidth: 240), child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.strong.copyWith(fontSize: 15, height: 1.15, fontWeight: FontWeight.w700, color: color))),
           const SizedBox(width: 10),
           Expanded(child: Container(height: 1.5, color: color.withValues(alpha: .25))),
+          if (end != null) ...[const SizedBox(width: 10), Text(end!, style: Txt.strong.copyWith(fontSize: 14, height: 1.15, color: color))],
         ],
       ),
     );
@@ -276,7 +280,7 @@ class Greyed extends StatelessWidget {
 /// Un article à vendre ou à compter : photo ronde, nom, prix. Toute la carte ajoute 1. Dès qu'il est choisi, son nombre s'affiche
 /// en jaune dans un coin et le « moins » dans l'autre.
 class ProductCard extends StatelessWidget {
-  const ProductCard({super.key, required this.article, required this.count, required this.onAdd, required this.onRemove, this.min = 0, this.sub, this.showPrice = true, this.last = false, this.dense = false});
+  const ProductCard({super.key, required this.article, required this.count, required this.onAdd, required this.onRemove, this.min = 0, this.sub, this.showPrice = true, this.last = false, this.dense = false, this.goal = false});
 
   final Json article;
   final int count;
@@ -290,6 +294,9 @@ class ProductCard extends StatelessWidget {
 
   /// Touche de caisse : basse, petite photo à côté du nom, pour voir le plus d'articles à la fois
   final bool dense;
+
+  /// Dans la rangée de l'objectif du jour : vendus et objectif à la place du prix, avec une barre en bas
+  final bool goal;
 
   /// Dernier article touché
   final bool last;
@@ -421,7 +428,7 @@ class ProductCard extends StatelessWidget {
         side: BorderSide(color: on ? p.primary : p.border, width: on ? 2 : 1),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Row(
+      child: _overGoal(Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (on)
@@ -457,7 +464,7 @@ class ProductCard extends StatelessWidget {
           Expanded(
             child: Semantics(
               button: true,
-              label: [tr('{0}, ajouter 1, {1}', [name, count]), if (out) tr('Indisponible')].join(', '),
+              label: [tr('{0}, ajouter 1, {1}', [name, count]), if (_target case final t? when goal) tr('{0} vendus sur {1}', [_sold, t]), if (out) tr('Indisponible')].join(', '),
               excludeSemantics: true,
               onTap: onAdd,
               child: InkWell(
@@ -490,7 +497,7 @@ class ProductCard extends StatelessWidget {
                                 style: Txt.strong.copyWith(fontSize: _denseFont(name), height: 1.08, color: out ? p.inkMuted : null),
                               ),
                             ),
-                            if (out && !on) SizedBox(height: 15, child: FittedBox(fit: BoxFit.scaleDown, child: Tag(tr('Indisponible')))) else if (showPrice) _money(true, 12.5),
+                            if (out && !on) SizedBox(height: 15, child: FittedBox(fit: BoxFit.scaleDown, child: Tag(tr('Indisponible')))) else if (goal && _target != null) _progress() else if (showPrice) _money(true, 12.5),
                           ],
                         ),
                       ),
@@ -501,7 +508,38 @@ class ProductCard extends StatelessWidget {
             ),
           ),
         ],
+      )),
+    );
+  }
+
+  int? get _target => (article['goal'] as Json?)?['target'] as int?;
+  int get _sold => (article['goal'] as Json?)?['sold'] as int? ?? 0;
+
+  /// « 12 / 40 », ou coché quand l'objectif est atteint
+  Widget _progress() {
+    final p = Palette.current;
+    final color = p.isDark ? p.primary : Palette.blue;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('$_sold / $_target', textDirection: TextDirection.ltr, style: TypeScale.plex(12.5, weight: FontWeight.w700).copyWith(color: color, height: 1.2)),
+          if (_sold >= _target!) ...[const SizedBox(width: 3), Icon(Symbols.check_circle_rounded, size: 15, fill: 1, color: color)],
+        ],
       ),
+    );
+  }
+
+  Widget _overGoal(Widget child) {
+    final target = _target;
+    if (!goal || target == null || target <= 0) return child;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: child),
+        ExcludeSemantics(child: LinearProgressIndicator(value: (_sold / target).clamp(0.0, 1.0), minHeight: 4, color: Palette.yellow, backgroundColor: Palette.current.primarySoft)),
+      ],
     );
   }
 

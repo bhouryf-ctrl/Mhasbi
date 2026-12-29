@@ -74,15 +74,16 @@ final class OrderController extends ApiController
 
     /** Carte pour la prise de commande du serveur : articles avec un prix, rangés comme un repas. */
     #[Route('/articles', methods: ['GET'])]
-    public function articles(\App\Repository\ArticleRepository $articles, Availability $availability, \App\Service\Analytics\BestSellers $best): JsonResponse
+    public function articles(\App\Repository\ArticleRepository $articles, Availability $availability, \App\Service\Analytics\BestSellers $best, \App\Service\Analytics\GoalSales $goals): JsonResponse
     {
         $out = [];
         $all = $articles->findBy(['cafe' => $this->cafe()], ['name' => 'ASC']);
         $states = $availability->of($this->cafe(), $all);
         $top = $best->ranks($this->cafe());
+        $goal = $goals->today($this->cafe());
         foreach ($all as $a) {
             if ($a->getSalePrice() > 0 && $a->isVisibleOnMenu()) {
-                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'station' => ArticleOptions::station($a), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? ''), 'options' => $availability->offered($a, $states), 'unavailable' => $states[$a->getId()]['unavailable'], 'top' => $top[$a->getId()] ?? null];
+                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'station' => ArticleOptions::station($a), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? ''), 'options' => $availability->offered($a, $states), 'unavailable' => $states[$a->getId()]['unavailable'], 'top' => $top[$a->getId()] ?? null, 'goal' => $goal[$a->getName()] ?? null];
             }
         }
         usort($out, static fn ($x, $y) => [$x['rank'], $x['category'] ?? ''] <=> [$y['rank'], $y['category'] ?? '']);

@@ -3871,6 +3871,7 @@ const arabic = <String, String>{
   'de gain': 'ربح',
   'atteint': 'وصلتلو',
   'Objectif du mois': 'هدف الشهر',
+  '{0} vendus sur {1}': '{0} تباعو من {1}',
   'Objectif du jour': 'هدف النهار',
   'Ventes de {0}': 'مبيعات {0}',
   'Par jour jusqu\'à la fin du mois : {0}': 'في النهار لآخر الشهر: {0}',

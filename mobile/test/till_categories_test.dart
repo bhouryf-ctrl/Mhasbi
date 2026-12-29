@@ -31,13 +31,13 @@ void main() {
     {'id': 501, 'name': 'Sac', 'category': 'Divers', 'salePrice': 200},
   ];
 
-  Future<void> open(WidgetTester tester, Size size, {Map<int, int> top = const {}}) async {
+  Future<void> open(WidgetTester tester, Size size, {Map<int, int> top = const {}, Map<int, List<int>> goal = const {}}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final api = Api(
       baseUrl: 'http://test',
-      client: MockClient((r) async => http.Response(jsonEncode({'canSell': true, 'articles': [for (final a in menu) {...a, 'top': top[a['id']]}], 'tickets': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'})),
+      client: MockClient((r) async => http.Response(jsonEncode({'canSell': true, 'articles': [for (final a in menu) {...a, 'top': top[a['id']], if (goal[a['id']] case final g?) 'goal': {'place': g[0], 'target': g[1], 'sold': g[2]}}], 'tickets': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'})),
     );
     await tester.pumpWidget(
       SessionScope(
@@ -128,5 +128,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widgetList<ProductCard>(find.widgetWithText(ProductCard, 'Jus 3')).map((c) => c.count), [1, 1]);
     expect(current(tester), 'Cafés');
+  });
+
+  testWidgets('l\'objectif du jour au-dessus, avec ce qui est vendu, sans doublon avec les plus vendus', (tester) async {
+    await open(tester, const Size(390, 780), top: {105: 1, 303: 2, 501: 3, 201: 4}, goal: {303: [1, 40, 10], 500: [2, 10, 12]});
+    expect(find.text('Objectif du jour'), findsOneWidget);
+    // 10 sur 40, et 10 sur 10 : ce qui dépasse ne compte pas pour les autres
+    expect(find.text('40 %'), findsOneWidget);
+    expect(find.text('10 / 40'), findsOneWidget);
+    expect(find.text('12 / 10'), findsOneWidget);
+    final names = tester.widgetList<ProductCard>(find.byType(ProductCard)).take(5).map((c) => c.article['name']);
+    expect(names, ['Jus 3', 'Croissant', 'Café 5', 'Sac', 'Thé 1']);
+    expect(tester.takeException(), isNull);
   });
 }
