@@ -35,6 +35,22 @@
     out.textContent = '0,000 DT'; effect.textContent = 'Nouveau ticket. Touchez un article.'; cleared();
   });
 
+  /* ---------- Les captures de l'application, en fond ---------- */
+
+  const SHOTS = ['planning', 'stock', 'caisse', 'salle', 'ventes', 'bilan'].map(n => `/site/img/ecran-${n}.webp`);
+  // Case du mur (colonne, ligne) : six écrans qui se répètent sans se toucher ; les cases 0 à 5 suivent les heures
+  const shotAt = (c, r) => ((c % 3) + 3) % 3 + 3 * (((r + Math.floor(c / 3)) % 2 + 2) % 2);
+  const picture = src => { const i = new Image(1440, 960); i.alt = ''; i.decoding = 'async'; i.src = src; return i; };
+  // Elles attendent que la page soit affichée : elles ne retardent ni le texte ni la caisse
+  const showScreens = async () => {
+    await Promise.all(SHOTS.map(s => picture(s).decode().catch(() => {})));
+    document.querySelector('.toile p').append(...Array.from({ length: 12 }, (_, i) => picture(SHOTS[shotAt(i % 3, i / 3 | 0)])));
+    document.querySelectorAll('.heure').forEach((h, i) => h.style.setProperty('--ecran', `url(${SHOTS[i]})`));
+    SHOTS.forEach((s, i) => root.style.setProperty(`--e${i}`, `url(${s})`));
+    root.classList.add('ecrans');
+  };
+  document.readyState === 'complete' ? showScreens() : addEventListener('load', showScreens);
+
   /* ---------- Le ruban ---------- */
 
   if (!root.classList.contains('ruban')) return;
@@ -383,12 +399,8 @@
 
   /* ---------- Les écrans de l'application, derrière le papier ---------- */
 
-  const FOND = new URLSearchParams(location.search).get('fond') || 'b';
-  const mur = document.querySelector('.mur'), arc = document.querySelector('.arc'), veil = document.querySelector('.voile'), screens = [...document.querySelectorAll('.ecran')], direct = document.querySelector('.direct');
+  const arc = document.querySelector('.arc'), veil = document.querySelector('.voile'), mur = document.querySelector('.mur'), direct = document.querySelector('.direct');
   let placeScreens = () => {}, turnWall = () => {};
-  // Les captures attendent que la page soit affichée : elles ne retardent ni le texte ni la caisse
-  const loadScreens = () => Promise.all(screens.filter(i => i.dataset.src).map(i => { i.src = i.dataset.src; return i.decode().catch(() => {}); })).then(() => mur.classList.add('pret'));
-  document.readyState === 'complete' ? loadScreens() : addEventListener('load', loadScreens);
   const writeTicket = () => {
     direct.firstChild.innerHTML = Object.entries(sold).filter(([, n]) => n).map(([a, n]) => `<li>${MENU[a].name} <span>× ${n}</span> <b>${tnd(n * MENU[a].price)}</b></li>`).join('');
     direct.lastChild.lastChild.textContent = tnd(total()) + ' DT';
@@ -442,27 +454,45 @@
     AIM[5][1] = AIM[6][1] = at(TICKET + TICKET_L, wide ? 1.3 : 1.08);
     dirty = true;
   }
+  // Trois mises en scène à comparer (?fond=1, 2 ou 3)
+  const FOND = +new URLSearchParams(location.search).get('fond') || 1;
+  mur.classList.add('fond' + FOND);
+  const panel = (n, cls = '') => { const e = document.createElement('div'); e.className = 'ecran ' + cls; e.style.setProperty('--e', `var(--e${((n % 6) + 6) % 6})`); arc.append(e); return e; };
+  const glow = document.createElement('i'); glow.className = 'lueur';
+  let tiles = [];
+  if (FOND === 1) { for (let r = -1; r < 3; r++) for (let c = -1; c < 4; c++) tiles.push([panel(shotAt(c, r)), c, r]); arc.append(glow); }
+  if (FOND === 2) for (let i = -1; i < 7; i++) tiles.push([panel(i), i], [panel(i, 'miroir'), i, 1]);
+  // Vitres : les six écrans du récit au premier plan, d'autres plus loin et plus floues
+  const DRIFT = [[-1.1, -.12, -.25, 16], [.45, -.5, -1.1, -10], [.6, .62, -.9, 12], [1.65, -.62, -.8, 14], [2.6, .6, -1.2, -12], [3.6, -.55, -.9, 10], [4.7, .58, -1, -14], [5.8, -.5, -1, 12], [6.35, .1, -.4, -16], [-.5, .6, -1, -12], [-.6, -.7, -1.2, 10], [-1.9, .3, -1, 14]];
+  if (FOND === 3) { DRIFT.forEach(([x, y, z, a], i) => tiles.push([panel(i * 5 + 3, z < -.7 ? 'loin' : ''), x, y, z, a])); for (let i = 0; i < 6; i++) tiles.push([panel(i), i * 1.12, i % 2 ? .05 : -.04, 0, i % 2 ? 5 : -5]); }
+  // Le ticket vivant est posé dans l'écran « Caisse » de 13:00
+  tiles.find(([e, a, b]) => e.style.getPropertyValue('--e') === 'var(--e2)' && (FOND === 1 ? a === 2 && b === 0 : FOND === 2 ? a === 2 : a === 2 * 1.12))[0].append(direct);
   placeScreens = (vw, vh) => {
-    const W = wide ? max(vw * .78, vh * 1.1) : vw * 2.1, persp = W * 1.7, R = W * 1.35, step = 2 * Math.atan(W / 2 / R) * 1.06;
-    mur.style.perspective = persp + 'px'; mur.style.perspectiveOrigin = '50% 50%';
-    mur.style.setProperty('--w', W + 'px');
-    screens.forEach((e, n) => {
-      const i = n < 6 ? n : 2;
-      e.style.width = W + 'px'; e.style.height = W / 1.5 + 'px'; e.style.margin = `${-W / 3}px 0 0 ${-W / 2}px`;
-      e.style.transform = FOND === 'b' ? `translate(${(i % 3) * W * 1.05}px,${(i / 3 | 0) * W * .72}px)` : `rotateY(${i * step}rad) translateZ(${-R}px)`;
-    });
+    const W = wide ? max(vw * .78, vh * 1.1) : vw * 2.1, H = W / 1.5, GX = W * 1.05, GY = W * .72, R = W * 1.5, STEP = .7;
+    mur.style.perspective = W * 1.7 + 'px'; mur.style.setProperty('--w', W + 'px');
+    const pose = {
+      1: ([, c, r]) => `translate(${c * GX}px,${r * GY}px)`,
+      2: ([, i, m]) => `rotateY(${i * STEP}rad) translate3d(0,${m ? H * 1.02 : 0}px,${-R}px)` + (m ? ' scaleY(-1)' : ''),
+      3: ([, x, y, z, a]) => `translate3d(${x * W}px,${y * W}px,${z * W}px) rotateY(${a}deg)`,
+    }[FOND];
+    for (const t of tiles) Object.assign(t[0].style, { width: W + 'px', height: H + 'px', margin: `${-H / 2}px 0 0 ${-W / 2}px`, transform: pose(t) });
     turnWall = c => {
-      const g = smooth(4.2, 4.75, p), h = 1 - smooth(8.2, 8.8, p), right = 1 - g * h, near = smooth(0, 1, p);
+      const right = 1 - smooth(4.2, 4.75, p) * (1 - smooth(8.2, 8.8, p)), hero = 1 - smooth(0, 1, p);
       veil.style.setProperty('--g', right); veil.style.setProperty('--d', 1 - right);
-      const spot = clamp(facing(p, 0), 0, 5), k0 = spot | 0, x = wide ? (lerp(CENTER[k0], CENTER[min(5, k0 + 1)], spot - k0) - .5) * vw : vw * lerp(.12, .15, near), drop = wide ? 0 : -c.sy * vh / 2;
+      const spot = clamp(facing(p, 0), 0, 5), a = spot | 0, b = min(5, a + 1), t = spot - a;
+      const x = wide ? (lerp(CENTER[a], CENTER[b], t) - .5) * vw : vw * lerp(.15, .12, hero), drop = wide ? 0 : -c.sy * vh / 2;
       if (!wide) { veil.style.setProperty('--b', round(vh * -K.sy[0][1])); veil.style.setProperty('--h', 1 - smooth(.3, .8, p)); }
-      if (FOND === 'a') {
-        const i = facing(p, .55);
-        arc.style.transform = `translate3d(${x}px,${drop + lerp(-vh * .06, vh * .03, near)}px,${R - lerp(W * .75, W * .12, near)}px) rotateX(${lerp(-3, 0, near)}deg) rotateY(${-i * step - px * .015}rad)`;
-      } else if (FOND === 'b') {
-        const i = facing(p, 1), k = clamp(i, 0, 5), a = k | 0, b = min(5, a + 1), t = k - a, X = lerp(a % 3, b % 3, t) * W * 1.05, Y = lerp(a / 3 | 0, b / 3 | 0, t) * W * .72;
-        const hero = 1 - near;
+      if (FOND === 1) {
+        const X = lerp(a % 3, b % 3, t) * GX, Y = lerp(a / 3 | 0, b / 3 | 0, t) * GY;
         arc.style.transform = `translate3d(${x}px,${drop + vh * .03}px,${-W * lerp(.12, 1.1, hero)}px) rotateX(${lerp(8, 34, hero)}deg) rotateY(${lerp(-6, -8, hero)}deg) rotateZ(${lerp(2, 18, hero)}deg) translate(${-lerp(X, W * .95, hero)}px,${-lerp(Y, W * .36, hero)}px)`;
+        glow.style.transform = `translate3d(${lerp(X, W * .95, hero) + W * (((p * .9 + px * .12 + 1.05) % 2) - 1)}px,0,0)`;
+      } else if (FOND === 2) {
+        const i = lerp(spot, .4, hero);
+        arc.style.transform = `translate3d(${x}px,${drop - vh * lerp(.03, .16, hero)}px,${R - W * lerp(.24, 1.3, hero)}px) rotateX(${lerp(-2, -5, hero)}deg) rotateY(${-i * STEP - px * .015}rad)`;
+        for (const [e, k] of tiles) e.style.visibility = abs(k - i) < 1.55 ? '' : 'hidden';
+      } else {
+        const X = lerp(spot * 1.12, .75, hero) * W;
+        arc.style.transform = `translate3d(${x}px,${drop + vh * .03}px,${-W * lerp(.1, .8, hero)}px) rotateX(${lerp(1, 6, hero)}deg) rotateY(${lerp(-4, -24, hero) + px * 1.2}deg) translate(${-X}px,0)`;
       }
     };
   };
