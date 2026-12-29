@@ -77,8 +77,7 @@ void main() {
       page.jumpTo(page.position.maxScrollExtent);
       await tester.pumpAndSettle();
       seen.add(current(tester));
-      // Deux petites catégories peuvent tenir sur la même ligne : la dernière est choisie tout en bas
-      expect(seen.toList().where((c) => c != 'Viennoiseries'), ['Cafés', 'Thés', 'Jus', 'Divers']);
+      expect(seen.toList(), ['Cafés', 'Thés', 'Jus', 'Viennoiseries', 'Divers']);
       // Les catégories restent à l'écran, tout en bas aussi
       expect(find.byType(CategoryRail).hitTestable(), findsOneWidget);
 

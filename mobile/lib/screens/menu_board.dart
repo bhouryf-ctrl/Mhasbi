@@ -196,39 +196,45 @@ class _MenuBoardState extends State<MenuBoard> {
           ],
         );
 
-  /// Toute la carte d'un seul tenant : chaque catégorie commence par son nom, posé comme une touche, puis ses articles.
-  /// Aucune ligne vide entre deux catégories, le plus d'articles possible à l'écran.
+  /// Chaque catégorie : son nom sur une ligne basse, puis ses articles en dessous, jamais mêlés à ceux d'une autre.
   List<Widget> _sections(double width) {
-    if (_searching) return [_keys(width, [for (final a in _filter.pick(widget.articles)) (null, a)])];
+    if (_searching) return [_keys(width, _filter.pick(widget.articles))];
     return [
-      _keys(width, [
-        for (final c in _choices) ...[
-          (c, null),
-          for (final a in widget.articles)
-            if (MenuFilter.categoryOf(a) == c.key) (null, a),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, c) in _choices.indexed)
+            Padding(
+              key: _spy.keyOf(c.key!),
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 9),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CategoryTitle(category: c.key!, label: c.label),
+                  const SizedBox(height: 4),
+                  _keys(width, widget.articles.where((a) => MenuFilter.categoryOf(a) == c.key).toList()),
+                ],
+              ),
+            ),
         ],
-      ]),
+      ),
     ];
   }
 
-  Widget _keys(double width, List<(CategoryChoice?, Json?)> cells) => TileGrid(
-    count: cells.length,
+  Widget _keys(double width, List<Json> shown) => TileGrid(
+    count: shown.length,
     phone: ProductCard.densePerRow(width),
     minWidth: ProductCard.denseWidth,
-    gap: 6,
+    gap: 5,
     height: ProductCard.denseHeight(context),
     apart: true,
-    builder: (_, i) {
-      final (category, article) = cells[i];
-      if (category != null) return CategoryKey(key: _spy.keyOf(category.key!), category: category.key!, label: category.label);
-      return ProductCard(
-        article: article!,
-        dense: true,
-        count: widget.counts[article['id']] ?? 0,
-        onAdd: () => widget.onAdd(article),
-        onRemove: () => widget.onRemove(article),
-      );
-    },
+    builder: (_, i) => ProductCard(
+      article: shown[i],
+      dense: true,
+      count: widget.counts[shown[i]['id']] ?? 0,
+      onAdd: () => widget.onAdd(shown[i]),
+      onRemove: () => widget.onRemove(shown[i]),
+    ),
   );
 }
 

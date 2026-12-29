@@ -229,44 +229,29 @@ class _CategoryCard extends StatelessWidget {
   }
 }
 
-/// Nom d'une catégorie, posé comme une touche au début de ses articles : le repère bleu qui les fait retrouver.
-class CategoryKey extends StatelessWidget {
-  const CategoryKey({super.key, required this.category, required this.label});
+/// Nom d'une catégorie au-dessus de ses articles : dessin, nom, et un trait jusqu'au bord qui la sépare de la précédente.
+class CategoryTitle extends StatelessWidget {
+  const CategoryTitle({super.key, required this.category, required this.label});
 
   final String category;
   final String label;
 
-  /// Coupé à l'espace le plus proche du milieu : « Boissons / fraîches ».
-  static String _lines(String text) {
-    final gaps = [for (final m in ' '.allMatches(text)) m.start];
-    if (gaps.isEmpty || text.length < 9) return text;
-    final at = gaps.reduce((a, b) => (a - text.length / 2).abs() <= (b - text.length / 2).abs() ? a : b);
-    return '${text.substring(0, at)}\n${text.substring(at + 1)}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
+    final color = p.isDark ? p.primary : Palette.blue;
     return Semantics(
       header: true,
       label: label,
       excludeSemantics: true,
-      child: Container(
-        decoration: BoxDecoration(color: p.isDark ? p.surfaceAlt : Palette.blue, borderRadius: BorderRadius.circular(12)),
-        padding: const EdgeInsets.all(6),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(ArticleImage.illustration(category, null).$1, size: 28, fill: 1, color: Palette.yellow),
-            const SizedBox(height: 4),
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(_lines(label), textAlign: TextAlign.center, style: Txt.strong.copyWith(fontSize: 14, height: 1.15, color: Colors.white)),
-              ),
-            ),
-          ],
-        ),
+      child: Row(
+        children: [
+          Icon(ArticleImage.illustration(category, null).$1, size: 18, fill: 1, color: color),
+          const SizedBox(width: 6),
+          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 240), child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.strong.copyWith(fontSize: 15, height: 1.15, fontWeight: FontWeight.w700, color: color))),
+          const SizedBox(width: 10),
+          Expanded(child: Container(height: 1.5, color: color.withValues(alpha: .25))),
+        ],
       ),
     );
   }
@@ -300,7 +285,7 @@ class ProductCard extends StatelessWidget {
   final String? sub;
   final bool showPrice;
 
-  /// Touche de caisse : petite photo, nom sur trois lignes, pour voir le plus d'articles à la fois
+  /// Touche de caisse : basse, petite photo à côté du nom, pour voir le plus d'articles à la fois
   final bool dense;
 
   /// Dernier article touché
@@ -323,9 +308,9 @@ class ProductCard extends StatelessWidget {
   static const minWidth = 136.0;
 
   /// Touches de caisse : hauteur, largeur la plus petite, et nombre par ligne sur téléphone.
-  static double denseHeight(BuildContext context) => 40 + MediaQuery.textScalerOf(context).scale(12.5) * 4.1;
-  static const denseWidth = 92.0;
-  static int densePerRow(double width) => width < 340 ? 3 : 4;
+  static double denseHeight(BuildContext context) => 10 + MediaQuery.textScalerOf(context).scale(12.5) * 3.7;
+  static const denseWidth = 124.0;
+  static int densePerRow(double width) => width < 340 ? 2 : 3;
 
   /// Articles par ligne sur téléphone.
   static int perRow(double width) => width < 320 ? 2 : 3;
@@ -338,11 +323,12 @@ class ProductCard extends StatelessWidget {
     final on = count > 0;
     final out = article['unavailable'] == true;
     final sub = small ? null : this.sub;
-    final size = dense ? 28.0 : _photoSize(small);
+    if (dense) return _key(context, name, on, out);
+    final size = _photoSize(small);
     return Material(
       color: last ? Color.alphaBlend(p.primarySoft.withValues(alpha: .45), p.surface) : p.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(dense ? 12 : 14),
+        borderRadius: BorderRadius.circular(14),
         side: BorderSide(color: on ? p.primary : p.border, width: on ? 2 : 1),
       ),
       clipBehavior: Clip.antiAlias,
@@ -361,11 +347,11 @@ class ProductCard extends StatelessWidget {
                   onAdd();
                 },
                 child: Padding(
-                  padding: dense ? const EdgeInsets.fromLTRB(4, 6, 4, 4) : EdgeInsets.fromLTRB(6, small ? 10 : 12, 6, 8),
+                  padding: EdgeInsets.fromLTRB(6, small ? 10 : 12, 6, 8),
                   child: Column(
                     children: [
                       ClipOval(child: SizedBox.square(dimension: size, child: _photo(context, name, out, size))),
-                      SizedBox(height: dense ? 2 : 6),
+                      const SizedBox(height: 6),
                       Expanded(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -373,21 +359,21 @@ class ProductCard extends StatelessWidget {
                             Flexible(
                               child: Text(
                                 name,
-                                maxLines: dense ? 3 : 2,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
-                                style: Txt.strong.copyWith(fontSize: dense ? _denseFont(name) : (small ? 13.5 : 15), height: dense ? 1.08 : 1.15, color: out ? p.inkMuted : null),
+                                style: Txt.strong.copyWith(fontSize: small ? 13.5 : 15, height: 1.15, color: out ? p.inkMuted : null),
                               ),
                             ),
                             if (sub != null) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.muted.copyWith(fontSize: 13, height: 1.2)),
-                            if (!dense) const SizedBox(height: 2),
+                            const SizedBox(height: 2),
                             if (out && !on)
                               SizedBox(
-                                height: dense ? 15 : 20,
+                                height: 20,
                                 child: FittedBox(fit: BoxFit.scaleDown, child: Tag(tr('Indisponible'))),
                               )
                             else if (showPrice)
-                              _money(small, dense),
+                              _money(small),
                           ],
                         ),
                       ),
@@ -399,8 +385,8 @@ class ProductCard extends StatelessWidget {
           ),
           if (on) ...[
             PositionedDirectional(
-              top: dense ? 4 : 6,
-              end: dense ? 4 : 6,
+              top: 6,
+              end: 6,
               child: ExcludeSemantics(
                 child: IgnorePointer(
                   child: Container(
@@ -414,8 +400,103 @@ class ProductCard extends StatelessWidget {
                 ),
               ),
             ),
-            PositionedDirectional(top: 0, start: 0, child: _Minus(name: name, dense: dense, onRemove: count > min ? onRemove : null)),
+            PositionedDirectional(top: 0, start: 0, child: _Minus(name: name, onRemove: count > min ? onRemove : null)),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// Photo à gauche, nom et prix à droite. Choisi : le nombre prend la place de la photo, et toucher ce côté enlève 1.
+  Widget _key(BuildContext context, String name, bool on, bool out) {
+    final p = Palette.current;
+    const side = 36.0;
+    return Material(
+      color: p.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: on ? p.primary : p.border, width: on ? 2 : 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (on)
+            Semantics(
+              button: true,
+              enabled: count > min,
+              label: '$name, ${tr('enlever 1')}',
+              excludeSemantics: true,
+              onTap: count > min ? onRemove : null,
+              child: InkWell(
+                onTap: count > min ? onRemove : () {},
+                child: Container(
+                  width: side,
+                  color: p.primary,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        constraints: const BoxConstraints(minWidth: 24),
+                        height: 22,
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: Palette.yellow, borderRadius: BorderRadius.circular(11)),
+                        child: Text('$count', textScaler: TextScaler.noScaling, style: TypeScale.plex(14, weight: FontWeight.w700).copyWith(color: Palette.onYellow, height: 1)),
+                      ),
+                      const SizedBox(height: 2),
+                      Icon(Symbols.remove_rounded, size: 20, weight: 700, color: p.onPrimary),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: [tr('{0}, ajouter 1, {1}', [name, count]), if (out) tr('Indisponible')].join(', '),
+              excludeSemantics: true,
+              onTap: onAdd,
+              child: InkWell(
+                excludeFromSemantics: true,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onAdd();
+                },
+                child: Row(
+                  children: [
+                    if (!on)
+                      SizedBox(
+                        width: side,
+                        child: Center(child: ClipOval(child: SizedBox.square(dimension: 28, child: _photo(context, name, out, 28)))),
+                      )
+                    else
+                      const SizedBox(width: 4),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 3),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                name,
+                                maxLines: name.length > 22 ? 3 : 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Txt.strong.copyWith(fontSize: _denseFont(name), height: 1.08, color: out ? p.inkMuted : null),
+                              ),
+                            ),
+                            if (out && !on) SizedBox(height: 15, child: FittedBox(fit: BoxFit.scaleDown, child: Tag(tr('Indisponible')))) else if (showPrice) _money(true, 12.5),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -438,14 +519,14 @@ class ProductCard extends StatelessWidget {
     ),
   );
 
-  Widget _money(bool small, bool dense) {
+  Widget _money(bool small, [double? size]) {
     final price = priceNow(article), usual = article['salePrice'] as int? ?? 0;
     return FittedBox(
       fit: BoxFit.scaleDown,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Amount(price, size: dense ? 12.5 : (small ? 14 : 16), color: Palette.current.isDark ? Palette.current.primary : Palette.blue),
+          Amount(price, size: size ?? (small ? 14 : 16), color: Palette.current.isDark ? Palette.current.primary : Palette.blue),
           if (article['soldByWeight'] == true) Text('/kg', style: Txt.muted),
           // Prix de l'heure : l'habituel reste lisible, barré s'il baisse
           if (price < usual) ...[const SizedBox(width: 6), Text(dt(usual), style: Txt.muted.copyWith(decoration: TextDecoration.lineThrough))],
@@ -457,9 +538,7 @@ class ProductCard extends StatelessWidget {
 
 /// Le « moins » d'un article choisi, dans le coin de sa carte.
 class _Minus extends StatelessWidget {
-  const _Minus({required this.name, required this.onRemove, this.dense = false});
-
-  final bool dense;
+  const _Minus({required this.name, required this.onRemove});
 
   final String name;
   final VoidCallback? onRemove;
@@ -478,11 +557,11 @@ class _Minus extends StatelessWidget {
         onTap: onRemove ?? () {},
         customBorder: const CircleBorder(),
         child: SizedBox.square(
-          dimension: dense ? 36 : 42,
+          dimension: 42,
           child: Center(
             child: Container(
-              width: dense ? 26 : 28,
-              height: dense ? 26 : 28,
+              width: 28,
+              height: 28,
               decoration: BoxDecoration(color: p.primary.withValues(alpha: onRemove == null ? .4 : 1), shape: BoxShape.circle),
               child: Icon(Symbols.remove_rounded, size: 20, color: p.onPrimary),
             ),
