@@ -326,6 +326,9 @@ class _RoomPlanState extends State<RoomPlan> {
     return Rect.fromLTRB(l - _aisle, t - _aisle, r + _aisle, b + _aisle);
   }
 
+  /// Le contour dessiné par le gérant : « walls », une suite d'angles [x, y].
+  RoomShape? _shapeOf(Json? plan) => plan?['walls'] == null ? null : RoomShape([for (final c in (plan!['walls'] as List).cast<List>()) Offset(_n(c[0]), _n(c[1]))]);
+
   static Offset _middle(Json t) => Offset(_n(t['x']) + .5, _n(t['y']) + .5);
 
   /// Des tables éloignées les unes des autres se dessinent plus grandes, sans jamais se toucher.
@@ -374,7 +377,8 @@ class _RoomPlanState extends State<RoomPlan> {
   }
 
   Widget _sheet(List<Json> placed, List<Json> landmarks, Json? plan) {
-    final room = _held ?? _bounds(placed);
+    final shape = _shapeOf(plan);
+    final room = _held ?? (_editing ? null : shape?.bounds) ?? _bounds(placed);
     final outdoor = plan == null ? widget.outdoor : plan['outdoor'] == true;
     final title = plan == null || _plans.length < 2 ? widget.title : planName(plan);
     final seats = placed.fold<int>(0, (n, t) => n + (t['seats'] as int? ?? 0));
@@ -393,15 +397,15 @@ class _RoomPlanState extends State<RoomPlan> {
         RoomView look(bool turned, double cell) => RoomView(room: room, cell: cell, scale: scale, turned: turned);
         double fitOf(Size one) => min(width / one.width, max((maxHeight - head) / one.height, 90 / scale)).clamp(40.0 / scale, 124.0);
         // De trois quarts sur grand écran, quand toute la salle y tient ; sinon de face, plus lisible
-        final aside = look(true, 1).size, across = fitOf(aside);
-        final turned = width >= 560 && !_editing && widget.measured && across * scale >= 62 && across * aside.width <= width + 1 && across * aside.height <= maxHeight - head + 1;
+        final aside = look(true, 1).size, across = min(min(width / aside.width, (maxHeight - head) / aside.height), 124.0);
+        final turned = width >= 560 && !_editing && widget.measured && across * scale >= 56 && across * aside.width <= width + 1 && across * aside.height <= maxHeight - head + 1;
         final fit = turned ? across : fitOf(look(false, 1).size);
         final cell = _zoom == null ? fit : (fit * _zoom!).clamp(22.0, 140.0);
         final view = look(turned, cell);
         final w = view.size.width, h = view.size.height;
         // Repères au fond ; l'élément choisi au-dessus de tout
         final ordered = [...placed]..sort((a, b) => (RoomPlan.keyOf(a) == widget.selected ? 1 : 0) - (RoomPlan.keyOf(b) == widget.selected ? 1 : 0));
-        final plan = SizedBox(
+        final drawing = SizedBox(
           width: w,
           height: h,
           child: Stack(
@@ -413,7 +417,7 @@ class _RoomPlanState extends State<RoomPlan> {
                   onTap: widget.onTapEmpty,
                   child: RepaintBoundary(
                     child: CustomPaint(
-                      painter: RoomPainter(view: view, tables: [for (final t in placed) _furniture(t)], landmarks: landmarks, dots: _editing, outdoor: outdoor),
+                      painter: RoomPainter(view: view, tables: [for (final t in placed) _furniture(t)], landmarks: landmarks, dots: _editing, outdoor: outdoor, facade: plan?['facade'] == true, shape: _editing ? null : shape),
                     ),
                   ),
                 ),
@@ -476,7 +480,7 @@ class _RoomPlanState extends State<RoomPlan> {
                           constraints: BoxConstraints(minWidth: width),
                           child: Padding(
                             padding: EdgeInsets.only(bottom: foot),
-                            child: Center(child: plan),
+                            child: Center(child: drawing),
                           ),
                         ),
                       ),
