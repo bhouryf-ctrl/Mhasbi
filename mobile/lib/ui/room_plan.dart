@@ -6,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/models.dart';
+import '../core/room_walls.dart';
 import 'room_art.dart';
 import 'charts.dart';
 import 'widgets.dart';
@@ -180,6 +181,8 @@ class RoomPlan extends StatefulWidget {
     this.plans = const [],
     this.onPlan,
     this.outdoor = false,
+    this.walls,
+    this.facade = false,
     this.title,
     this.measured = true,
     required this.tint,
@@ -210,6 +213,10 @@ class RoomPlan extends StatefulWidget {
   /// Sans [plans] : dessiner un extérieur, et le nom à écrire en haut
   final bool outdoor;
   final String? title;
+
+  /// Sans [plans] : le contour de la salle, et une terrasse contre le bâtiment
+  final List<Offset>? walls;
+  final bool facade;
 
   /// Au-dessus de la salle : nombre de tables et de places
   final bool measured;
@@ -326,6 +333,22 @@ class _RoomPlanState extends State<RoomPlan> {
     return Rect.fromLTRB(l - _aisle, t - _aisle, r + _aisle, b + _aisle);
   }
 
+  /// Le contour dessiné par le gérant
+  RoomShape? _shapeOf(Json? plan) {
+    final walls = plan == null ? widget.walls : RoomWalls.of(plan);
+    return walls == null ? null : RoomShape(walls);
+  }
+
+  /// La salle montrée : ses murs, et les tables restées dehors
+  Rect _shown(List<Json> placed, RoomShape? shape) {
+    if (shape == null) return _bounds(placed);
+    final b = shape.bounds;
+    if (_editing) return _bounds(placed).expandToInclude(b.inflate(_aisle));
+    return [
+      for (final t in placed) Rect.fromLTWH(_n(t['x']), _n(t['y']), 1, 1),
+    ].fold(b, (r, t) => r.expandToInclude(t));
+  }
+
   static Offset _middle(Json t) => Offset(_n(t['x']) + .5, _n(t['y']) + .5);
 
   /// Des tables éloignées les unes des autres se dessinent plus grandes, sans jamais se toucher.
@@ -374,7 +397,9 @@ class _RoomPlanState extends State<RoomPlan> {
   }
 
   Widget _sheet(List<Json> placed, List<Json> landmarks, Json? plan) {
-    final room = _held ?? _bounds(placed);
+    final shape = _shapeOf(plan);
+    final room = _held ?? _shown(placed, shape);
+    final facade = plan == null ? widget.facade : plan['facade'] == true;
     final outdoor = plan == null ? widget.outdoor : plan['outdoor'] == true;
     final title = plan == null || _plans.length < 2 ? widget.title : planName(plan);
     final seats = placed.fold<int>(0, (n, t) => n + (t['seats'] as int? ?? 0));
@@ -393,15 +418,15 @@ class _RoomPlanState extends State<RoomPlan> {
         RoomView look(bool turned, double cell) => RoomView(room: room, cell: cell, scale: scale, turned: turned);
         double fitOf(Size one) => min(width / one.width, max((maxHeight - head) / one.height, 90 / scale)).clamp(40.0 / scale, 124.0);
         // De trois quarts sur grand écran, quand toute la salle y tient ; sinon de face, plus lisible
-        final aside = look(true, 1).size, across = fitOf(aside);
-        final turned = width >= 560 && !_editing && widget.measured && across * scale >= 62 && across * aside.width <= width + 1 && across * aside.height <= maxHeight - head + 1;
+        final aside = look(true, 1).size, across = min(min(width / aside.width, (maxHeight - head) / aside.height), 124.0);
+        final turned = width >= 560 && !_editing && widget.measured && across * scale >= 56 && across * aside.width <= width + 1 && across * aside.height <= maxHeight - head + 1;
         final fit = turned ? across : fitOf(look(false, 1).size);
         final cell = _zoom == null ? fit : (fit * _zoom!).clamp(22.0, 140.0);
         final view = look(turned, cell);
         final w = view.size.width, h = view.size.height;
         // Repères au fond ; l'élément choisi au-dessus de tout
         final ordered = [...placed]..sort((a, b) => (RoomPlan.keyOf(a) == widget.selected ? 1 : 0) - (RoomPlan.keyOf(b) == widget.selected ? 1 : 0));
-        final plan = SizedBox(
+        final drawing = SizedBox(
           width: w,
           height: h,
           child: Stack(
@@ -413,7 +438,7 @@ class _RoomPlanState extends State<RoomPlan> {
                   onTap: widget.onTapEmpty,
                   child: RepaintBoundary(
                     child: CustomPaint(
-                      painter: RoomPainter(view: view, tables: [for (final t in placed) _furniture(t)], landmarks: landmarks, dots: _editing, outdoor: outdoor),
+                      painter: RoomPainter(view: view, tables: [for (final t in placed) _furniture(t)], landmarks: landmarks, dots: _editing, outdoor: outdoor, facade: facade, shape: shape),
                     ),
                   ),
                 ),
@@ -422,7 +447,7 @@ class _RoomPlanState extends State<RoomPlan> {
                 Positioned.fromRect(
                   key: ValueKey('mark-${RoomPlan.keyOf(l) ?? landmarks.indexOf(l)}'),
                   rect: _markBox(l, view),
-                  child: _movable(l, cell, widget.onTapLandmark, _landmark(l, view)),
+                  child: _movable(l, cell, widget.onTapLandmark, _landmark(l, view, shape)),
                 ),
               for (final t in ordered)
                 Positioned.fromRect(
@@ -476,7 +501,7 @@ class _RoomPlanState extends State<RoomPlan> {
                           constraints: BoxConstraints(minWidth: width),
                           child: Padding(
                             padding: EdgeInsets.only(bottom: foot),
-                            child: Center(child: plan),
+                            child: Center(child: drawing),
                           ),
                         ),
                       ),
@@ -525,10 +550,10 @@ class _RoomPlanState extends State<RoomPlan> {
           g
             ..onStart = (d) {
               setState(
-                () => _held = _bounds([
+                () => _held = _shown([
                   for (final t in _here(widget.tables))
                     if (t['x'] != null) t,
-                ]),
+                ], _shapeOf(null)),
               );
               _dx = _n(item['x']);
               _dy = _n(item['y']);
@@ -560,10 +585,10 @@ class _RoomPlanState extends State<RoomPlan> {
   }
 
   /// Le dessin du repère est dans le fond ; ici son nom, et le cadre quand il est choisi.
-  Widget _landmark(Json l, RoomView view) {
+  Widget _landmark(Json l, RoomView view, RoomShape? shape) {
     final chosen = widget.selected != null && RoomPlan.keyOf(l) == widget.selected;
     final type = l['type'] as String?;
-    final mark = markRect(l), room = view.room;
+    final mark = markRect(l), room = shape?.around(mark.center) ?? view.room;
     // Écrit à l'encre sur le sol, avec un halo clair qui le détache
     Widget name = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),

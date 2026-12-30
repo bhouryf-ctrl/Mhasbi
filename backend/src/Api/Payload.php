@@ -226,6 +226,18 @@ final class Payload
         return (int) $m[1] * 60 + (int) $m[2];
     }
 
+    /** @return list<array{float, float}> points [x, y] */
+    public function points(string $key): array
+    {
+        $value = $this->data[$key] ?? [];
+        $number = static fn (mixed $v): bool => \is_int($v) || (\is_float($v) && is_finite($v));
+        if (!\is_array($value) || !array_is_list($value) || [] !== array_filter($value, static fn ($p) => !\is_array($p) || !$number($p[0] ?? null) || !$number($p[1] ?? null))) {
+            $this->fail($key, 'liste de points [x, y] attendue');
+        }
+
+        return array_map(static fn (array $p) => [(float) $p[0], (float) $p[1]], $value);
+    }
+
     /** @return list<int> */
     public function ints(string $key): array
     {

@@ -9,6 +9,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../core/api.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
+import '../core/room_walls.dart';
 import '../core/session.dart';
 import '../ui/room_plan.dart';
 import '../ui/toast.dart';
@@ -43,6 +44,10 @@ class _RoomImportScreenState extends State<RoomImportScreen> {
   List<Json> _found = [];
   String _mean = 'none';
   int? _selected;
+
+  /// Murs lus sur l'image, gardés sauf refus du gérant
+  bool _withWalls = true;
+  List? get _walls => (_import?['result'] as Json?)?['walls'] as List?;
 
   @override
   void initState() {
@@ -216,6 +221,7 @@ class _RoomImportScreenState extends State<RoomImportScreen> {
               if (t['number'] != null) t,
           ],
           marks: ((_import!['result'] as Json)['landmarks'] as List).cast<Json>(),
+          walls: _withWalls ? _walls : null,
         ),
       ),
     );
@@ -321,16 +327,25 @@ class _RoomImportScreenState extends State<RoomImportScreen> {
           const SizedBox(height: Space.s),
         ],
         if (_image != null)
-          _Photo(image: _image!, found: _found, twice: twice, selected: _selected, onTap: (t) => setState(() => _selected = t['key'] as int))
+          _Photo(image: _image!, outline: _withWalls ? ((_import!['result'] as Json)['outline'] as List?)?.cast<List>() : null, found: _found, twice: twice, selected: _selected, onTap: (t) => setState(() => _selected = t['key'] as int))
         else
           RoomPlan(
             tables: [
               for (final t in _kept) {...t, 'number': t['number'] ?? '?'},
             ],
             landmarks: ((_import!['result'] as Json)['landmarks'] as List).cast<Json>(),
+            walls: _withWalls ? RoomWalls.read(_walls) : null,
             tint: (t) => roomTint(t['ok'] == true && !twice.contains(t['number']) ? RoomState.free : RoomState.pending),
             selected: _selected,
             onTap: (t) => setState(() => _selected = t['key'] as int),
+          ),
+        if (_walls != null)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _withWalls,
+            onChanged: (v) => setState(() => _withWalls = v),
+            title: Text(tr('Garder les murs trouvés')),
+            subtitle: Text(tr('Le trait bleu. Vous pourrez encore les corriger.')),
           ),
         const SizedBox(height: Space.s),
         if (chosen != null)
@@ -420,9 +435,12 @@ class _RoomImportScreenState extends State<RoomImportScreen> {
 
 /// La photo envoyée, chaque table trouvée entourée : vert si elle est sûre, jaune si elle est à vérifier.
 class _Photo extends StatelessWidget {
-  const _Photo({required this.image, required this.found, required this.twice, required this.selected, required this.onTap});
+  const _Photo({required this.image, required this.outline, required this.found, required this.twice, required this.selected, required this.onTap});
 
   final Uint8List image;
+
+  /// Angles des murs trouvés, de 0 à 1
+  final List<List>? outline;
   final List<Json> found;
   final Set<int> twice;
   final int? selected;
@@ -442,6 +460,7 @@ class _Photo extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, box) => Stack(
                   children: [
+                    if (outline != null) Positioned.fill(child: CustomPaint(painter: _Outline(outline!))),
                     for (final t in found)
                       () {
                         final b = (t['box'] as List).cast<num>();
@@ -496,4 +515,24 @@ class _Photo extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Le tour de la salle suivi sur la photo.
+class _Outline extends CustomPainter {
+  _Outline(this.corners);
+
+  final List<List> corners;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawPath(
+    Path()..addPolygon([for (final c in corners) Offset((c[0] as num) * size.width, (c[1] as num) * size.height)], true),
+    Paint()
+      ..color = const Color(0xCC2F55B8)
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 4,
+  );
+
+  @override
+  bool shouldRepaint(_Outline old) => old.corners != corners;
 }

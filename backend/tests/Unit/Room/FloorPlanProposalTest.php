@@ -3,6 +3,7 @@
 namespace App\Tests\Unit\Room;
 
 use App\Service\Room\FloorPlanProposal;
+use App\Service\Room\RoomWalls;
 use PHPUnit\Framework\TestCase;
 
 final class FloorPlanProposalTest extends TestCase
@@ -32,6 +33,30 @@ final class FloorPlanProposalTest extends TestCase
         self::assertSame([2, 6, 6], array_column($result['tables'], 'seats'));
         self::assertSame([null, null, null], array_column($result['tables'], 'number'));
         self::assertSame([null, null, null], array_column($result['tables'], 'doubt'));
+    }
+
+    public function testWallsDrawnByHandBecomeSquare(): void
+    {
+        // Un L aux traits de travers ; la salle n'est pas un rectangle, il n'y a donc pas de coins
+        $walls = array_map(static fn (array $p) => ['x' => $p[0], 'y' => $p[1]], [[100, 104], [702, 98], [698, 300], [404, 306], [398, 602], [96, 598]]);
+        $tables = self::data([[200, 200, '1'], [350, 200, '2'], [600, 200, '3'], [200, 500, '4']]);
+        $result = FloorPlanProposal::from(800, 700, ['walls' => $walls] + $tables);
+        $w = $result['walls'];
+        self::assertCount(6, $w);
+        foreach ($w as $i => $a) {
+            $b = $w[($i + 1) % 6];
+            self::assertTrue(($a[0] === $b[0]) !== ($a[1] === $b[1]), 'angles droits');
+        }
+        self::assertSame([0.125, 0.1486], $result['outline'][0]);
+        // Les tables gardent leur place entre les murs
+        self::assertTrue(RoomWalls::contains($w, $result['tables'][3]['x'] + .5, $result['tables'][3]['y'] + .5));
+        self::assertFalse(RoomWalls::contains($w, $result['tables'][2]['x'] + .5, $result['tables'][3]['y'] + .5));
+
+        // Contour qui laisse les tables dehors, qui se croise ou hors de l'image : on s'en passe, les tables restent
+        foreach ([[[0, 0], [90, 0], [90, 90], [0, 90]], [[100, 100], [700, 100], [700, 600], [400, 600], [400, 50], [100, 50]], [[0, 0], [900, 0], [900, 900], [0, 900]], [[1, 1], [2, 2]]] as $bad) {
+            $result = FloorPlanProposal::from(800, 700, ['walls' => array_map(static fn (array $p) => ['x' => $p[0], 'y' => $p[1]], $bad)] + $tables);
+            self::assertSame([null, null, 4], [$result['walls'], $result['outline'], \count($result['tables'])]);
+        }
     }
 
     public function testBrokenAnswersNeverBreakAnything(): void

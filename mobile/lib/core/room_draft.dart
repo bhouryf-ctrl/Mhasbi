@@ -1,6 +1,8 @@
 import 'dart:math';
+import 'dart:ui' show Offset, Rect;
 
 import 'models.dart';
+import 'room_walls.dart';
 
 /// Plan de salle en cours de dessin : tables et repères, avec retour en arrière. Rien ne part avant [body].
 /// Une table est décrite comme au serveur (number, label, x, y, seats, shape, rotated, online, serverId, id si elle existe déjà),
@@ -110,20 +112,21 @@ class RoomDraft {
   }
 
   /// Nouveau plan, ouvert aussitôt ; nul s'il y en a déjà trop.
-  Json? addPlan(String name, {required bool outdoor}) {
+  Json? addPlan(String name, {required bool outdoor, bool facade = false}) {
     if (plans.length >= maxPlans) return null;
     remember();
-    final p = <String, dynamic>{'id': plans.fold<int>(0, (m, p) => max(m, p['id'] as int)) + 1, 'name': name, 'outdoor': outdoor};
+    final p = <String, dynamic>{'id': plans.fold<int>(0, (m, p) => max(m, p['id'] as int)) + 1, 'name': name, 'outdoor': outdoor, 'facade': facade};
     plans.add(p);
     plan = p['id'] as int;
     return p;
   }
 
-  void changePlan(int id, String name, {required bool outdoor}) {
+  void changePlan(int id, String name, {required bool outdoor, bool facade = false}) {
     remember();
     plans.firstWhere((p) => p['id'] == id)
       ..['name'] = name
-      ..['outdoor'] = outdoor;
+      ..['outdoor'] = outdoor
+      ..['facade'] = facade;
   }
 
   /// Retire un plan. Ses tables ne sont pas perdues : elles sont à placer sur un autre.
@@ -147,6 +150,51 @@ class RoomDraft {
     t['y'] = y;
   }
 
+  Json get openPlan => plans.firstWhere((p) => p['id'] == plan);
+
+  /// Murs du plan ouvert ; null : un rectangle qui suit les tables
+  List<Offset>? get walls => RoomWalls.of(openPlan);
+
+  void setWalls(List<Offset>? corners) {
+    remember();
+    openPlan['walls'] = corners == null ? null : RoomWalls.write(corners);
+  }
+
+  /// Tourne tout le plan ouvert d'un quart de tour vers la droite : une photo prise de côté se redresse.
+  void turn() {
+    remember();
+    final w = walls;
+    final low = [
+      for (final t in placed) at(t['y']) + 1,
+      for (final l in marks) at(l['y']) + at(l['h']),
+      if (w != null) RoomWalls.bounds(w).bottom,
+    ].fold<double>(0, max);
+    double neat(double v) => (v * 100).round() / 100;
+    for (final t in placed) {
+      final (x, y) = (at(t['x']), at(t['y']));
+      t['x'] = neat(low - y - 1);
+      t['y'] = x;
+      if (t['shape'] != 'round') t['rotated'] = t['rotated'] != true;
+    }
+    for (final l in marks) {
+      final (x, y, wide, high) = (at(l['x']), at(l['y']), at(l['w']), at(l['h']));
+      l['x'] = neat(low - y - high);
+      l['y'] = x;
+      l['w'] = high;
+      l['h'] = wide;
+    }
+    if (w != null) openPlan['walls'] = RoomWalls.write([for (final c in w) Offset(low - c.dy, c.dx)]);
+  }
+
+  /// Tables du plan ouvert restées hors des murs
+  List<Json> get outside {
+    final w = walls;
+    return w == null ? const [] : [
+      for (final t in placed)
+        if (!RoomWalls.contains(w, Offset(at(t['x']) + .5, at(t['y']) + .5))) t,
+    ];
+  }
+
   static double at(Object? v) => (v as num? ?? 0).toDouble();
 
   double snap(double v, [double span = 1]) => (v.clamp(0.0, size - span) * 10).round() / 10;
@@ -165,6 +213,17 @@ class RoomDraft {
 
   /// Première place libre en partant de (x, y), ligne par ligne
   (double, double) freeSpot([double x = 0, double y = 0]) {
+    // Entre les murs s'il y en a : la place libre la plus proche
+    if (walls case final w?) {
+      final b = RoomWalls.bounds(w), spots = <(double, double)>[];
+      for (var py = max(0.0, b.top + .3); py + 1 <= b.bottom; py += .5) {
+        for (var px = max(0.0, b.left + .3); px + 1 <= b.right; px += .5) {
+          final r = Rect.fromLTWH(px, py, 1, 1);
+          if (_free(snap(px), snap(py)) && [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight].every((c) => RoomWalls.contains(w, c))) spots.add((snap(px), snap(py)));
+        }
+      }
+      if (spots.isNotEmpty) return spots.reduce((s, t) => (Offset(t.$1 - x, t.$2 - y)).distance < (Offset(s.$1 - x, s.$2 - y)).distance ? t : s);
+    }
     for (var dy = 0.0; dy < size; dy += 1.5) {
       for (var dx = 0.0; dx < 9; dx += 1.5) {
         final (px, py) = (snap(x + dx), snap((y + dy) % (size - 1)));
@@ -227,7 +286,18 @@ class RoomDraft {
       _ => (1.4, 0.6),
     };
     final bottom = [for (final t in placed) at(t['y']) + 1, for (final l in marks) at(l['y']) + at(l['h'])].fold<double>(0, max);
-    final l = <String, dynamic>{'key': _next++, 'plan': plan, 'type': type, 'x': 0.0, 'y': snap(bottom + 0.3, h), 'w': w, 'h': h};
+    var (x, y) = (0.0, snap(bottom + 0.3, h));
+    // Avec des murs : la porte sur celui de devant, le reste contre celui du fond
+    if (walls case final c?) {
+      final n = c.length, door = type == 'entrance';
+      final sides = [
+        for (var i = 0; i < n; i++)
+          if (RoomWalls.acrossAt(c, i) && (c[(i + 1) % n].dx > c[i].dx) != door) Rect.fromPoints(c[i], c[(i + 1) % n]),
+      ]..sort((a, b) => a.width == b.width ? b.top.compareTo(a.top) : b.width.compareTo(a.width));
+      x = snap(sides.first.center.dx - w / 2, w);
+      y = snap(door ? sides.first.top - h : sides.first.top, h);
+    }
+    final l = <String, dynamic>{'key': _next++, 'plan': plan, 'type': type, 'x': x, 'y': y, 'w': w, 'h': h};
     landmarks.add(l);
     return l;
   }
@@ -265,8 +335,10 @@ class RoomDraft {
 
   /// Plan lu sur une photo. Même numéro qu'une table existante : elle prend cette place et garde son QR code et ses places.
   /// Les autres sont ajoutées. Une table absente de la photo n'est jamais retirée : elle est écartée si la place est prise.
-  void merge(List<Json> found, List<Json> marks) {
+  void merge(List<Json> found, List<Json> marks, {Object? walls}) {
     remember();
+    // Les murs aussi sont ceux de la photo
+    openPlan['walls'] = walls;
     final before = [...tables], here = <Object?>{};
     for (final f in found) {
       final n = f['number'] as int?;
@@ -317,7 +389,8 @@ class RoomDraft {
     'plans': [
       for (final p in plans)
         {
-          for (final k in ['id', 'name', 'outdoor']) k: p[k],
+          for (final k in ['id', 'name', 'outdoor', 'walls']) k: p[k],
+          'facade': p['facade'] == true,
         },
     ],
     'tables': [

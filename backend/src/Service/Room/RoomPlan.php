@@ -44,7 +44,8 @@ final class RoomPlan
     /**
      * Enregistre le plan du gérant, tout ou rien :
      * { tables: [{ id?, number, label?, x, y, seats, shape, rotated, online, serverId?, service?, plan? }], removed?: [id],
-     *   landmarks?: [{ type, x, y, w, h, plan? }], plans?: [{ id, name, outdoor }] }.
+     *   landmarks?: [{ type, x, y, w, h, plan? }], plans?: [{ id, name, outdoor, walls?, facade? }] }.
+     * walls : contour de la salle (RoomWalls), null pour l'enlever ; absent (ancienne application), il ne change pas.
      * Sans « plans », les plans restent les mêmes ; une table d'un plan retiré n'est pas perdue, elle est à replacer.
      * Une table active absente des deux listes ne change pas : un plan importé ne peut pas effacer une table par oubli.
      */
@@ -52,7 +53,7 @@ final class RoomPlan
     {
         $rows = $in->list('tables');
         $removed = $in->ints('removed');
-        $plans = $in->has('plans') ? self::plans($in->list('plans')) : $cafe->getFloorPlans();
+        $plans = $in->has('plans') ? self::plans($in->list('plans'), $cafe->getFloorPlans()) : $cafe->getFloorPlans();
         $planIds = array_column($plans, 'id');
         $landmarks = $in->has('landmarks') ? self::landmarks($in->list('landmarks'), $planIds) : null;
 
@@ -295,14 +296,16 @@ final class RoomPlan
 
     /**
      * @param list<Payload> $rows
+     * @param list<array{id: int, name: string, outdoor: bool, walls?: list<array{float, float}>, facade?: bool}> $before
      *
-     * @return non-empty-list<array{id: int, name: string, outdoor: bool}>
+     * @return non-empty-list<array{id: int, name: string, outdoor: bool, walls?: list<array{float, float}>, facade?: bool}>
      */
-    private static function plans(array $rows): array
+    private static function plans(array $rows, array $before): array
     {
         if (\count($rows) > self::MAX_PLANS) {
             throw new BusinessRuleException([sprintf('%d plans au plus.', self::MAX_PLANS)]);
         }
+        $before = array_column($before, null, 'id');
         $out = [];
         foreach ($rows as $row) {
             $id = (int) $row->int('id', 0);
@@ -314,6 +317,13 @@ final class RoomPlan
                 throw new BusinessRuleException(['Donnez un nom à chaque plan.']);
             }
             $out[$id] = ['id' => $id, 'name' => $name, 'outdoor' => (bool) $row->bool('outdoor', false)];
+            $walls = $row->has('walls') ? ($row->isNull('walls') ? null : RoomWalls::check($row->points('walls'))) : ($before[$id]['walls'] ?? null);
+            if (null !== $walls) {
+                $out[$id]['walls'] = $walls;
+            }
+            if ($row->has('facade') ? $row->bool('facade') : ($before[$id]['facade'] ?? false)) {
+                $out[$id]['facade'] = true;
+            }
         }
         if (!isset($out[DiningTable::FIRST_PLAN])) {
             throw new BusinessRuleException(['Le premier plan ne peut pas être retiré.']);
