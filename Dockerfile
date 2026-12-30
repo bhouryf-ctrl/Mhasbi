@@ -20,8 +20,10 @@ RUN flutter build web --release --base-href /app/ --no-web-resources-cdn
 FROM debian:bookworm-slim AS web
 RUN apt-get update && apt-get install -y --no-install-recommends brotli && rm -rf /var/lib/apt/lists/*
 COPY --from=flutter /src/build/web /web
-RUN find /web -type f -size +1k \( -name '*.js' -o -name '*.wasm' -o -name '*.ttf' -o -name '*.otf' -o -name '*.json' -o -name '*.html' \) \
-        ! -name 'MaterialSymbolsSharp.ttf' ! -name 'MaterialSymbolsOutlined.ttf' -print0 \
+# Empreinte de chaque fichier : le téléphone ne télécharge que ce qui a changé (mobile/web/push-sw.js)
+COPY deploy/liste-fichiers.sh /usr/local/bin/liste-fichiers
+RUN liste-fichiers /web
+RUN find /web -type f -size +1k \( -name '*.js' -o -name '*.wasm' -o -name '*.ttf' -o -name '*.otf' -o -name '*.json' -o -name '*.html' \) -print0 \
     | xargs -0 -P 2 -I{} sh -c 'brotli -q 11 -k "$1" && gzip -9 -k "$1"' _ {}
 
 # 3. Serveur

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/api.dart';
 import 'core/appearance.dart';
+import 'core/fonts.dart';
 import 'core/i18n.dart';
 import 'core/session.dart';
 import 'core/web_address.dart';
@@ -11,11 +12,18 @@ import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'ui/widgets.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  shrinkUnusedIconFonts();
   WebAddress.install();
   final session = Session(Api(baseUrl: Api.defaultBaseUrl()))..restore();
-  lang.restore();
   appearance.restore();
+  await lang.restore();
+  if (lang.isArabic) {
+    await loadArabicFonts();
+  } else {
+    WidgetsBinding.instance.addPostFrameCallback((_) => loadArabicFonts());
+  }
   runApp(MhasbiApp(session: session));
 }
 
