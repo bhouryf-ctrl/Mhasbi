@@ -1774,4 +1774,7 @@ const standardServer = <String, String>{
   'Les murs dépassent du plan : retracez-les.': 'الجدران تتجاوز المخطط: أعد رسمها.',
   '{0} angles de mur au plus.': '{0} زاوية جدار على الأكثر.',
   'Les murs de la salle se croisent ou ne se ferment pas : retracez-les.': 'جدران القاعة تتقاطع أو لا تنغلق: أعد رسمها.',
+  '{0} travaille aujourd\'hui ({1}), pas à ce service. Si son horaire a changé, corrigez d\'abord le planning.': 'يعمل {0} اليوم ({1})، وليس في هذه الفترة. إذا تغيّر توقيته، صحّح الجدول أولًا.',
+  '{0} ne travaille pas aujourd\'hui (congé ou absence) : choisissez une autre personne.': 'لا يعمل {0} اليوم (إجازة أو غياب): اختر شخصًا آخر.',
+  'Ce service n\'existe plus : rouvrez la page.': 'لم تعد هذه الفترة موجودة: أعد فتح الصفحة.',
 };
