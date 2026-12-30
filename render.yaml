@@ -34,6 +34,9 @@ services:
       # Lecture des factures : clé à saisir dans le tableau de bord Render
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Factures écrites à la main seulement (facultatif) : clé réservée à cela, voir README
+      - key: HANDWRITING_API_KEY
+        sync: false
       # Résumé du soir par e-mail (facultatif), ex. smtp://utilisateur:motdepasse@serveur:587
       - key: MAILER_DSN
         sync: false

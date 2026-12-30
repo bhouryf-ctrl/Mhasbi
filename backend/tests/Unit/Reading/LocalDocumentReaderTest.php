@@ -4,6 +4,7 @@ namespace App\Tests\Unit\Reading;
 
 use App\Service\Reading\ClaudeDocumentReader;
 use App\Service\Reading\DocumentReaderFactory;
+use App\Service\Reading\HandwritingReader;
 use App\Service\Reading\LocalDocumentReader;
 use App\Service\Reading\ManualEntryReader;
 use App\Service\Reading\ReadingFailed;
@@ -64,6 +65,8 @@ final class LocalDocumentReaderTest extends TestCase
     {
         self::assertInstanceOf(ManualEntryReader::class, DocumentReaderFactory::create('', '', ''));
         self::assertInstanceOf(LocalDocumentReader::class, DocumentReaderFactory::create('', '', '/opt/lecture/bin/python'));
+        self::assertInstanceOf(HandwritingReader::class, DocumentReaderFactory::create('', '', '/opt/lecture/bin/python', 'cle'));
+        self::assertInstanceOf(ManualEntryReader::class, DocumentReaderFactory::create('', '', '', 'cle'));
         self::assertInstanceOf(ClaudeDocumentReader::class, DocumentReaderFactory::create('cle', '', '/opt/lecture/bin/python'));
     }
 }
