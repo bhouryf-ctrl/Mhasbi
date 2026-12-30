@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#C4D1EA">
 <link rel="icon" href="/site/img/logo.svg" type="image/svg+xml">
 <link rel="preload" href="/site/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site/mhasbi.css?v=5">
+<link rel="stylesheet" href="/site/accueil.css?v=1">
 <title>Mhasbi : logiciel de gestion pour café, restaurant et commerce en Tunisie</title>
 <meta name="description" content="Caisse, stock, factures, équipe et comptabilité dans une seule application. Pour les cafés, restaurants et commerces en Tunisie. Essai gratuit de 30 jours.">
 <link rel="canonical" href="https://www.mhasbi.tn/">
@@ -14,226 +14,135 @@
 <meta property="og:type" content="website">
 <meta property="og:locale" content="fr_TN">
 <meta property="og:site_name" content="Mhasbi">
-<meta property="og:title" content="La caisse, le stock et les comptes, enfin ensemble.">
+<meta property="og:title" content="Vos comptes, noir sur blanc.">
 <meta property="og:description" content="Caisse, stock, factures, équipe et comptabilité dans une seule application. Pour les cafés, restaurants et commerces en Tunisie. Essai gratuit de 30 jours.">
 <meta property="og:url" content="https://www.mhasbi.tn/">
-<meta property="og:image" content="https://www.mhasbi.tn/site/img/partage-accueil.jpg">
+<meta property="og:image" content="https://www.mhasbi.tn/site/img/partage-noir-sur-blanc.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://www.mhasbi.tn/#organisation","name":"Mhasbi","alternateName":"محاسبي","url":"https://www.mhasbi.tn/","logo":"https://www.mhasbi.tn/site/img/logo.svg"},{"@type":"SoftwareApplication","name":"Mhasbi","url":"https://www.mhasbi.tn/","applicationCategory":"BusinessApplication","operatingSystem":"Web","inLanguage":["fr","ar"],"description":"Caisse, stock, factures, équipe et comptabilité dans une seule application. Pour les cafés, restaurants et commerces en Tunisie. Essai gratuit de 30 jours.","publisher":{"@id":"https://www.mhasbi.tn/#organisation"},"offers":[{"@type":"Offer","name":"Café, Essentiel, au mois","price":"29.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Café, Pro, au mois","price":"59.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Café, Premium, au mois","price":"99.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Salon de thé, Essentiel, au mois","price":"29.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Salon de thé, Pro, au mois","price":"69.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Salon de thé, Premium, au mois","price":"109.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Restaurant, Pro, au mois","price":"79.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Restaurant, Premium, au mois","price":"129.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Boulangerie, Essentiel, au mois","price":"29.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Boulangerie, Pro, au mois","price":"59.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Boulangerie, Premium, au mois","price":"99.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Épicerie, Essentiel, au mois","price":"29.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Épicerie, Pro, au mois","price":"69.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Épicerie, Premium, au mois","price":"99.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Boutique, Essentiel, au mois","price":"29.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Boutique, Pro, au mois","price":"69.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"},{"@type":"Offer","name":"Boutique, Premium, au mois","price":"99.00","priceCurrency":"TND","url":"https://www.mhasbi.tn/#tarifs"}]}]}</script>
 <script>if(window.WebGL2RenderingContext&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!(navigator.deviceMemory<2))document.documentElement.classList.add('ruban')</script>
-<noscript><style>.invite,.touches,.compte,#effet{display:none}</style></noscript>
+<noscript><style>.touches,.compte,#effet,.guichet form,.sortie{display:none}</style></noscript>
 </head>
 <body>
 <a class="saut" href="#contenu">Aller au contenu</a>
-<header class="barre">
+<header class="haut">
   <a class="marque" href="/"><img src="/site/img/logo.svg" alt="" width="36" height="36">Mhasbi</a>
-  <nav aria-label="Navigation principale"><a href="/#services">Services</a><a href="/#metiers">Métiers</a><a href="/#tarifs">Tarifs</a><a href="/#questions">Questions</a></nav>
+  <nav aria-label="Navigation principale"><a href="/#valeurs">Nos valeurs</a><a href="/#services">Services</a><a href="/#tarifs">Tarifs</a><a href="/#questions">Questions</a></nav>
   <a class="bouton contour" href="/app/">Connexion</a>
   <a class="bouton essai" href="/app/">Essayer gratuitement</a>
 </header>
 
 <main id="contenu">
-<div class="journee">
+<div class="journee" id="haut">
   <div class="scene" aria-hidden="true"><div class="cadre"><div class="mur"><div class="arc"><div class="direct"><ol></ol><p>Total <b>0,000 DT</b></p></div></div></div><i class="voile"></i><canvas id="ruban"></canvas><span id="pointe">Le plus vendu</span></div></div>
-
-  <section class="ouverture">
-    <div class="texte">
-      <h1>La caisse, le stock et les comptes de votre commerce, enfin ensemble.</h1>
-      <p class="sous">Logiciel de gestion pour cafés, restaurants et commerces en Tunisie.</p>
-      <a class="bouton" href="/app/">Essayer gratuitement</a>
-      <small>30 jours d’essai gratuit.</small>
-    </div>
-    <figure class="image"><img src="/site/img/ruban-ouverture.webp" width="960" height="1120" loading="lazy" alt="Une caisse d’où sort un long ruban de papier"></figure>
-  </section>
-
-  <section class="heure "><div>
-    <div class="texte">
-      <h2><time>07:00</time> Chacun sait quand il travaille.</h2>
-      <p>Le planning est partagé, la présence est notée, et la paie part de là.</p>
-      <p class="long">Chaque employé voit ses heures sur son téléphone.</p>
-    </div>
-    <figure class="image"><img src="/site/img/ruban-planning.webp" width="960" height="1120" loading="lazy" alt="Le ruban plié en planning : une ligne par employé, une case par jour"></figure>
-  </div></section>
-  <section class="heure livraison"><div>
-    <div class="texte">
-      <h2><time>10:30</time> La facture remplit le stock.</h2>
-      <p>Prenez la facture en photo. Mhasbi lit les lignes, vous vérifiez, et chaque produit entre en stock.</p>
-      <p class="long">Vous voyez ce qui reste, ce qu’il faut commander et le prix payé à chaque fournisseur.</p>
-    </div>
-    <figure class="image"><img src="/site/img/ruban-stock.webp" width="960" height="1120" loading="lazy" alt="Une facture dont les lignes se déplient en étagères : lait, eau et café en grain"></figure>
+  <section class="ouverture"><div class="texte">
+    <p class="metier">Logiciel pour cafés, restaurants et commerces en Tunisie</p>
+    <h1>Vos comptes, noir sur blanc.</h1>
+    <p class="promesse">La caisse, le stock, l’équipe et la comptabilité, réunis au même endroit.</p>
+    <p class="action"><a class="bouton grand" href="/app/">Essayer gratuitement</a><small>30 jours d’essai gratuit</small></p>
+  </div><figure class="image"><img src="/site/img/ruban-ouverture.webp" width="960" height="1120" alt="Une caisse d’où sort un long ruban de papier"></figure></section>
+  <span id="valeurs"></span>
+  <section class="heure livraison traverse"><div>
+    <div class="texte"><h2>Juste</h2><p>La facture prise en photo remplit le stock. Chaque vente le fait baisser, au gramme près.</p><p class="long">S’il manque quelque chose, vous le voyez.</p></div>
+    <figure class="image"><img src="/site/img/ruban-stock.webp" width="960" height="1120" loading="lazy" alt="Une facture dont les lignes se déplient en étagères"></figure>
   </div></section>
   <section class="heure vente droite traverse"><div>
-    <div class="texte">
-      <h2><time>13:00</time> Chaque vente fait baisser le stock.</h2>
-      <p class="long">Le client commande au comptoir, ou avec le QR code de sa table. Vous encaissez, le stock suit la recette.</p>
-      <p class="invite">Essayez : touchez un article.</p>
-      <div class="touches" role="group" aria-label="Ajouter un article au ticket">
-        <button type="button" data-article="express">Express <span>1,200</span></button>
-        <button type="button" data-article="cappuccino">Cappuccino <span>2,500</span></button>
-        <button type="button" data-article="eau">Eau 0,5&nbsp;L <span>1,000</span></button>
-      </div>
-      <p class="compte"><span>Total <b id="total">0,000 DT</b></span> <button type="button" id="nouveau">Nouveau ticket</button></p>
-      <p id="effet" aria-live="polite">Touchez un article pour essayer. Données d’exemple.</p>
-    </div>
+    <div class="texte"><h2>Franc</h2><p>Mhasbi dit aussi ce qu’il ne fait pas. Son ticket est non fiscal, et la certification NACEF n’est pas encore obtenue : gardez une caisse fiscale si la loi vous en demande une.</p><div class="touches" role="group" aria-label="Ajouter un article au ticket"><button type="button" data-article="express">Express <span>1,200</span></button><button type="button" data-article="cappuccino">Cappuccino <span>2,500</span></button><button type="button" data-article="eau">Eau 0,5&nbsp;L <span>1,000</span></button></div><p class="compte"><span>Total <b id="total">0,000 DT</b></span> <button type="button" id="nouveau">Nouveau ticket</button></p><p id="effet" aria-live="polite">Touchez un article : le ticket s’imprime. Données d’exemple.</p></div>
     <figure class="image"><img src="/site/img/ruban-vente.webp" width="960" height="1120" loading="lazy" alt="Le ticket de la table 4, sous les étagères du stock"></figure>
   </div></section>
-  <section class="heure droite"><div>
-    <div class="texte">
-      <h2><time>16:00</time> La table est gardée.</h2>
-      <p>Au téléphone ou en ligne, la réservation arrive dans le même carnet, avec sa table et son heure.</p>
-      <p class="long">Pour les restaurants et les salons de thé.</p>
-    </div>
-    <figure class="image"><img src="/site/img/ruban-salle.webp" width="960" height="1120" loading="lazy" alt="Le ruban plié en plan de salle : la table 5 est réservée à 20:30"></figure>
-  </div></section>
   <section class="heure soir traverse"><div>
-    <div class="texte">
-      <h2><time>19:00</time> Vous voyez ce qui rapporte.</h2>
-      <p>Les ventes de la journée, vos meilleurs articles et leur marge. L’express de 13:00 est dans la courbe.</p>
-      <p class="long">Fixez un objectif, comparez vos semaines, corrigez un prix.</p>
-    </div>
-    <figure class="image"><img src="/site/img/ruban-ventes.webp" width="960" height="1120" loading="lazy" alt="Le ruban dessine la courbe des ventes, avec un point fort à 13 heures"></figure>
+    <div class="texte"><h2>Clair</h2><p>Vous n’avez pas à être comptable pour savoir ce que vous gagnez. Mhasbi montre ce qui se vend et ce qui rapporte.</p></div>
+    <figure class="image"><img src="/site/img/ruban-ventes.webp" width="960" height="1120" loading="lazy" alt="Le ruban dessine la courbe des ventes"></figure>
   </div></section>
-  <section class="heure soir cloture"><div>
-    <div class="texte">
-      <h2><time>23:00</time> Le compte est juste.</h2>
-      <p>La caisse est comptée, la journée est fermée. En fin de mois, le dossier est prêt pour votre comptable.</p>
-      <p class="long">Le résumé du soir arrive sur WhatsApp.</p>
-    </div>
-    <figure class="image"><img src="/site/img/ruban-cloture.webp" width="960" height="1120" loading="lazy" alt="Le ruban replié en dossier, avec une coche : la journée est comptée"></figure>
+  <section class="heure soir"><div>
+    <div class="texte"><h2>À vous</h2><p>Vos chiffres vous appartiennent. Vous décidez qui les voit, et vous envoyez le dossier du mois à votre comptable.</p></div>
+    <figure class="image"><img src="/site/img/ruban-cloture.webp" width="960" height="1120" loading="lazy" alt="Le ruban replié en dossier"></figure>
   </div></section>
 </div>
 
-<section class="bloc montre" id="services">
-  <h2>Tout ce que Mhasbi suit pour vous.</h2>
-  <div class="vitrine" aria-hidden="true"><div><i class="vu" style="--e:var(--e0)"></i><i style="--e:var(--e1)"></i><i style="--e:var(--e2)"></i><i style="--e:var(--e3)"></i><i style="--e:var(--e4)"></i><i style="--e:var(--e5)"></i></div></div>
-  <ul class="rangs">
-    <li><h3>Équipe et paie</h3><p>Planning, présence, contrats, demandes du personnel, bulletins de paie.</p></li>
-    <li><h3>Factures et stock</h3><p>Lecture des factures en photo, inventaire, pertes, fournisseurs, bons de commande, contrôle anti-fuite.</p></li>
-    <li><h3>Caisse et commandes</h3><p>Tickets, commandes des tables, carte par QR code, comptage des ventes, crédits clients.</p></li>
-    <li><h3>Réservations</h3><p>Carnet du jour, demandes en ligne, plan de salle. Pour les restaurants et les salons de thé.</p></li>
-    <li><h3>Analyses</h3><p>Ventes, marges, classement des articles, objectifs du jour, comparaisons.</p></li>
-    <li><h3>Comptabilité</h3><p>Clôture de la journée, banque et caisse, TVA par taux, bilan du mois, export pour le comptable.</p></li>
-  </ul>
+<section class="apercu">
+  <h2>Ce qu’il vous reste, écrit en une phrase.</h2>
+  <p>« Sur 100&nbsp;DT vendus hors taxe, il vous reste 43&nbsp;DT. » Voilà comment Mhasbi présente votre mois.</p>
+  <picture><source media="(max-width:899px)" srcset="/site/img/bilan-telephone.webp" width="780" height="644"><img src="/site/img/bilan-ordinateur.webp" width="2400" height="1600" loading="lazy" alt="Le bilan du mois dans Mhasbi : ventes, marge, TVA et ce qui reste au commerçant"></picture>
+  <small>Écran réel de Mhasbi, données d’exemple.</small>
 </section>
 
-<section class="bloc montre" id="metiers">
-  <h2>Chaque métier a ses mots et ses écrans.</h2>
-  <div class="vitrine" aria-hidden="true"><div><i class="vu" style="--e:var(--e3)"></i></div></div>
-  <ul class="rangs">
-    <li><h3>Café</h3><p>L’express sort du stock au gramme près. Sans caisse, comptez simplement les ventes en fin de service.</p></li>
-    <li><h3>Restaurant</h3><p>Du plan de salle à la cuisine : tables, commandes, réservations et coût des plats.</p></li>
-    <li><h3>Salon de thé</h3><p>Pâtisseries, boissons et tables réservées se suivent au même endroit.</p></li>
-    <li><h3>Boulangerie</h3><p>Production du jour, restants, casse et gâteaux sur commande, avec la caisse dès l’Essentiel.</p></li>
-    <li><h3>Épicerie</h3><p>Vente au comptoir, crédit des clients et produits à racheter avant la rupture.</p></li>
-    <li><h3>Boutique</h3><p>Vente au comptoir et stock à jour, avec la caisse dès l’Essentiel.</p></li>
-  </ul>
-</section>
+<div class="rouleau">
+  <section class="rang entete">
+    <div class="mot g"><h2>Un commerce, c’est beaucoup de papiers.</h2></div>
+    <div class="papier">
+      <p class="nom">MHASBI</p>
+      <p class="c">Café, restaurant, commerce<br><time id="date"></time></p>
+      <hr>
+      <ul class="barre">
+        <li>Cahier de caisse <b>1</b></li><li>Fichier Excel <b>1</b></li><li>Calculatrice <b>1</b></li><li>Factures en vrac <b>34</b></li><li>Nuit de fin de mois <b>1</b></li>
+      </ul>
+      <hr>
+      <p class="total">Mhasbi <b>1</b></p>
+    </div>
+    <div class="mot d"><h2>Mhasbi n’en garde qu’un.</h2><p>La vente, le stock, les heures et les factures s’écrivent au même endroit. Le soir, le compte est fait.</p></div>
+  </section>
 
-<section class="bloc tarifs" id="tarifs">
-  <h2>Un prix clair, selon votre métier.</h2>
-  <div class="vitrine" aria-hidden="true"><div><i class="vu" style="--e:var(--e2)"></i></div></div>
-  <p>Prix TTC pour un établissement. À l’année, vous payez 10 mois au lieu de 12.</p>
-  <div class="reglages">
-    <div class="choix metier" role="radiogroup" aria-label="Votre métier"><label><input type="radio" name="metier" id="m-cafe" checked>Café</label><label><input type="radio" name="metier" id="m-salon">Salon de thé</label><label><input type="radio" name="metier" id="m-restaurant">Restaurant</label><label><input type="radio" name="metier" id="m-boulangerie">Boulangerie</label><label><input type="radio" name="metier" id="m-epicerie">Épicerie</label><label><input type="radio" name="metier" id="m-boutique">Boutique</label></div>
-    <div class="choix" role="radiogroup" aria-label="Paiement"><label><input type="radio" name="duree" id="mois" checked>Au mois</label><label><input type="radio" name="duree" id="an">À l’année</label></div>
-  </div>
-  <div class="cartes">
-    <article class="carte essentiel">
-      <div class="tete">
-        <div class="montant"><h3>Essentiel</h3><p><span class="si cafe salon boulangerie epicerie boutique"><b><span class="mois">29</span><span class="an">290</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span></p></div>
-        <p class="pour">Pour compter ses ventes et tenir son stock.</p>
-        <a class="bouton contour" href="/app/">Essayer gratuitement</a>
-      </div>
-      <ul>
-        <li>Stock, factures et fournisseurs</li>
-        <li>Comptage des ventes</li>
-        <li class="si cafe salon">Lecture du ticket de votre caisse</li>
-        <li class="si salon boulangerie boutique">Caisse</li>
-        <li class="si cafe salon">Planning et présence</li>
-        <li>Bon de commande</li>
-        <li class="si cafe salon boulangerie">Carte en ligne par QR code</li>
-        <li class="si epicerie boutique">Prix en ligne par QR code</li>
-        <li>Export pour le comptable</li>
-      </ul>
-    </article>
-    <article class="carte pro">
-      <div class="tete">
-        <div class="montant"><h3>Pro</h3><p><span class="si cafe boulangerie"><b><span class="mois">59</span><span class="an">590</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span><span class="si salon epicerie boutique"><b><span class="mois">69</span><span class="an">690</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span><span class="si restaurant"><b><span class="mois">79</span><span class="an">790</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span></p></div>
-        <p class="pour">Pour savoir ce que vous gagnez, et où ça fuit.</p>
-        <a class="bouton" href="/app/">Essayer gratuitement</a>
-      </div>
-      <ul>
-        <li class="si cafe salon boulangerie epicerie boutique">Tout l’Essentiel</li>
-        <li class="si restaurant">Stock, bon de commande et carte en ligne</li>
-        <li class="si cafe restaurant epicerie">Caisse</li>
-        <li class="si cafe salon restaurant">Tables et commandes par QR code</li>
-        <li class="si salon restaurant">Réservations</li>
-        <li>Analyses des ventes</li>
-        <li>Contrôle anti-fuite</li>
-        <li>Factures lues en photo, 100 par mois</li>
-        <li class="si cafe salon">Trésorerie</li>
-        <li class="si restaurant boulangerie epicerie boutique">Trésorerie et comptabilité</li>
-      </ul>
-    </article>
-    <article class="carte premium">
-      <div class="tete">
-        <div class="montant"><h3>Premium</h3><p><span class="si cafe boulangerie epicerie boutique"><b><span class="mois">99</span><span class="an">990</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span><span class="si salon"><b><span class="mois">109</span><span class="an">1&nbsp;090</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span><span class="si restaurant"><b><span class="mois">129</span><span class="an">1&nbsp;290</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span></p></div>
-        <p class="pour">Pour gérer aussi l’équipe et la paie.</p>
-        <a class="bouton contour" href="/app/">Essayer gratuitement</a>
-      </div>
-      <ul>
-        <li>Tout le Pro</li>
-        <li class="si restaurant boulangerie epicerie boutique">Planning et présence</li>
-        <li>Paie et bulletins</li>
-        <li class="si cafe salon">Comptabilité</li>
-        <li>Anti-fuite par équipe et alertes</li>
-        <li>Factures lues en photo, 200 par mois</li>
-      </ul>
-    </article>
-  </div>
-  <p class="petit">L’essai gratuit de 30 jours ouvre la formule la plus complète de votre métier.</p>
+  <section class="rang detail" id="services">
+    <div class="mot g">
+      <h3>Caisse et commandes</h3><p>Ticket, tables, carte par QR code, crédits clients.</p>
+      <h3>Factures et stock</h3><p>Facture lue en photo, inventaire, pertes, bons de commande.</p>
+      <h3>Équipe et paie</h3><p>Planning, présence, contrats, bulletins.</p>
+    </div>
+    <div class="papier"><p class="gros">Tout sur le même ticket.</p><p class="c">Téléphone, tablette<br>ou ordinateur</p></div>
+    <div class="mot d">
+      <h3>Réservations</h3><p>Carnet du jour, demandes en ligne, plan de salle.</p>
+      <h3>Analyses</h3><p>Ventes, marges, meilleurs articles, objectif du jour.</p>
+      <h3>Comptabilité</h3><p>Clôture, banque et caisse, TVA, dossier du comptable.</p>
+    </div>
+  </section>
+</div>
+
+<section class="guichet" id="tarifs">
+  <form>
+    <h2>Imprimez votre ticket.</h2>
+    <label for="commerce">Nom de votre commerce</label><input id="commerce" maxlength="22" placeholder="Café Exemple" autocomplete="organization">
+    <fieldset><legend>Votre métier</legend><div class="choix" id="choix-metier"></div></fieldset>
+    <fieldset><legend>Votre formule</legend><div class="choix" id="choix-formule"></div></fieldset>
+    <fieldset><legend>Paiement</legend><div class="choix"><label><input type="radio" name="t" id="t0" value="0" checked>Au mois</label><label><input type="radio" name="t" id="t1" value="1">À l’année</label></div></fieldset>
+  </form>
+  <div class="sortie"><i class="fente"></i><article id="mien" aria-live="polite"></article></div>
   <details class="tous"><summary>Voir les prix de tous les métiers</summary>
-  <table class="prix">
-    <thead><tr><th scope="col">Métier</th><th scope="col">Essentiel</th><th scope="col">Pro</th><th scope="col">Premium</th></tr></thead>
-    <tbody>
-      <tr><th scope="row">Café</th><td><span class="mois">29</span><span class="an">290</span> DT</td><td><span class="mois">59</span><span class="an">590</span> DT</td><td><span class="mois">99</span><span class="an">990</span> DT</td></tr>
-      <tr><th scope="row">Salon de thé</th><td><span class="mois">29</span><span class="an">290</span> DT</td><td><span class="mois">69</span><span class="an">690</span> DT</td><td><span class="mois">109</span><span class="an">1&nbsp;090</span> DT</td></tr>
-      <tr><th scope="row">Restaurant</th><td>–<span class="hors"> non proposé</span></td><td><span class="mois">79</span><span class="an">790</span> DT</td><td><span class="mois">129</span><span class="an">1&nbsp;290</span> DT</td></tr>
-      <tr><th scope="row">Boulangerie</th><td><span class="mois">29</span><span class="an">290</span> DT</td><td><span class="mois">59</span><span class="an">590</span> DT</td><td><span class="mois">99</span><span class="an">990</span> DT</td></tr>
-      <tr><th scope="row">Épicerie</th><td><span class="mois">29</span><span class="an">290</span> DT</td><td><span class="mois">69</span><span class="an">690</span> DT</td><td><span class="mois">99</span><span class="an">990</span> DT</td></tr>
-      <tr><th scope="row">Boutique</th><td><span class="mois">29</span><span class="an">290</span> DT</td><td><span class="mois">69</span><span class="an">690</span> DT</td><td><span class="mois">99</span><span class="an">990</span> DT</td></tr>
-    </tbody>
-  </table>
-  </details>
+  <table class="prix"><thead><tr><th scope="col">DT par mois</th><th scope="col">Essentiel</th><th scope="col">Pro</th><th scope="col">Premium</th></tr></thead><tbody>
+    <tr><th scope="row">Café</th><td>29</td><td>59</td><td>99</td></tr>
+    <tr><th scope="row">Salon de thé</th><td>29</td><td>69</td><td>109</td></tr>
+    <tr><th scope="row">Restaurant</th><td>–</td><td>79</td><td>129</td></tr>
+    <tr><th scope="row">Boulangerie</th><td>29</td><td>59</td><td>99</td></tr>
+    <tr><th scope="row">Épicerie</th><td>29</td><td>69</td><td>99</td></tr>
+    <tr><th scope="row">Boutique</th><td>29</td><td>69</td><td>99</td></tr>
+  </tbody></table>
+  <p>Prix TTC pour un établissement. À l’année, vous payez 10 mois au lieu de 12. L’essai gratuit de 30 jours ouvre la formule la plus complète de votre métier.</p></details>
 </section>
 
-<section class="bloc montre" id="questions">
-  <h2>Vos questions, nos réponses.</h2>
-  <div class="vitrine" aria-hidden="true"><div><i class="vu" style="--e:var(--e5)"></i></div></div>
-  <div class="questions">
+<section class="questions" id="questions">
+  <h2>Avant de signer</h2>
+  <div>
     <details open><summary>Dois-je changer ma caisse&nbsp;?</summary><p>Non. Gardez la vôtre et comptez vos ventes dans Mhasbi en fin de service.</p></details>
     <details><summary>La caisse de Mhasbi est-elle homologuée NACEF&nbsp;?</summary><p>Non, pas aujourd’hui. Elle donne un ticket interne, marqué «&nbsp;non fiscal&nbsp;». Elle ne remplace pas la caisse fiscale quand la loi en demande une.</p></details>
-    <details><summary>Ça marche sur mon téléphone&nbsp;?</summary><p>Oui. Téléphone, tablette ou ordinateur : le même compte partout, en français et en arabe tunisien.</p></details>
+    <details id="metiers"><summary>Mhasbi est-il fait pour mon métier&nbsp;?</summary><p><b>Café.</b> L’express sort du stock au gramme près. Sans caisse, comptez simplement les ventes en fin de service.</p><p><b>Restaurant.</b> Du plan de salle à la cuisine : tables, commandes, réservations et coût des plats.</p><p><b>Salon de thé.</b> Pâtisseries, boissons et tables réservées se suivent au même endroit.</p><p><b>Boulangerie.</b> Production du jour, restants, casse et gâteaux sur commande, avec la caisse dès l’Essentiel.</p><p><b>Épicerie.</b> Vente au comptoir, crédit des clients et produits à racheter avant la rupture.</p><p><b>Boutique.</b> Vente au comptoir et stock à jour, avec la caisse dès l’Essentiel.</p></details>
     <details><summary>Qui voit mes chiffres&nbsp;?</summary><p>Vous décidez. Le gérant et les employés ont chacun leur compte et leurs accès.</p></details>
     <details><summary>Et mon comptable&nbsp;?</summary><p>Il garde son rôle. Mhasbi prépare les documents, vous les lui envoyez.</p></details>
+    <details><summary>Ça marche sur mon téléphone&nbsp;?</summary><p>Oui. Téléphone, tablette ou ordinateur : le même compte partout, en français et en arabe.</p></details>
     <details><summary>Que se passe-t-il après l’essai&nbsp;?</summary><p>Vous choisissez une formule. Sinon, vos données restent enregistrées et se rouvrent quand vous vous abonnez.</p></details>
   </div>
 </section>
 
-<section class="bloc montre appel">
-  <h2>Votre première journée peut être comptée ce soir.</h2>
-  <a class="bouton" href="/app/">Essayer gratuitement</a>
-  <div class="vitrine" aria-hidden="true"><div><i class="vu" style="--e:var(--e4)"></i></div></div>
-</section>
 </main>
 <footer class="pied">
   <a class="marque" href="/"><img src="/site/img/logo.svg" alt="" width="36" height="36">Mhasbi</a>
+  <p>Logiciel de gestion pour cafés, restaurants et commerces en Tunisie.</p>
   <nav aria-label="Pied de page"><a href="/#services">Services</a><a href="/#metiers">Métiers</a><a href="/#tarifs">Tarifs</a><a href="/#questions">Questions</a><a href="/app/">Connexion</a></nav>
-  <p class="petit">Logiciel de gestion pour cafés, restaurants et commerces en Tunisie.</p>
 </footer>
-<script src="/site/ruban.js?v=3" defer></script>
+<script src="/site/ruban.js?v=4" defer></script>
+<script src="/site/ticket.js?v=1" defer></script>
 <script src="/site/assistant.js?v=1" defer></script>
+<script>{const m=()=>{if(location.hash==="#metiers")document.querySelector("#metiers").open=true};addEventListener("hashchange",m);m()}</script>
 </body>
 </html>
