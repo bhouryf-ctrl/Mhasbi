@@ -28,11 +28,13 @@ final class TableController extends ApiController
     public const MAX_TABLES = RoomPlan::MAX_TABLES;
 
     private RoomPlan $room;
+    private \App\Service\Room\TableServers $tableServers;
     private \App\Service\Room\FloorPlanReading $reading;
 
     #[\Symfony\Contracts\Service\Attribute\Required]
-    public function setRoom(RoomPlan $room, \App\Service\Room\FloorPlanReading $reading): void
+    public function setRoom(RoomPlan $room, \App\Service\Room\FloorPlanReading $reading, \App\Service\Room\TableServers $tableServers): void
     {
+        $this->tableServers = $tableServers;
         $this->room = $room;
         $this->reading = $reading;
     }
@@ -233,7 +235,7 @@ final class TableController extends ApiController
         return $this->json($this->payload($tables, $orders, $baseUrl));
     }
 
-    /** Mise en place : quelle table pour quel serveur (voir RoomPlan::assign). */
+    /** Mise en place : quelle table pour quel serveur, à chaque service (voir RoomPlan::assign). */
     #[Route('/servers', methods: ['PUT'])]
     public function servers(Request $request, DiningTableRepository $tables, TableOrderRepository $orders, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {
@@ -306,7 +308,10 @@ final class TableController extends ApiController
             $upcoming += array_fill_keys($r->getTableIds(), true);
         }
         $list = [];
-        foreach ($tables->activeFor($cafe) as $table) {
+        $active = $tables->activeFor($cafe);
+        $services = $this->isGranted('ROLE_MANAGER') ? $this->tableServers->services($cafe, $active) : [];
+        foreach ($active as $table) {
+            $server = $this->tableServers->at($table);
             $list[] = [
                 'id' => $table->getId(),
                 'number' => $table->getNumber(),
@@ -322,8 +327,8 @@ final class TableController extends ApiController
                 'rotated' => $table->isRotated(),
                 'online' => $table->isOnline(),
                 'blocked' => $table->isBlocked(),
-                'serverId' => $table->getServer()?->getId(),
-                'server' => $table->getServer()?->getName(),
+                'serverId' => $server?->getId(),
+                'server' => $server?->getName(),
                 // Une réservation en cours ou à venir : la table ne peut pas être retirée
                 'booked' => isset($upcoming[$table->getId()]),
                 // Prochaine réservation du jour sur cette table : « réservée à 20:00 » sur le plan de salle
@@ -335,8 +340,8 @@ final class TableController extends ApiController
             // Ce que le plan permet ici : réserver une table, la laisser choisir au client, lire une photo du plan
             'reservations' => $cafe->hasFeature(\App\Enum\Feature::Reservations), 'chooseTable' => $cafe->getReservationSettings()['chooseTable'],
             'canReadPlan' => null !== $this->reading->reader($cafe), 'readingsLeft' => null !== $this->reading->reader($cafe) ? $this->reading->leftThisMonth($cafe) : 0,
-            // Équipe à qui affecter les tables : pour le gérant
-            'servers' => $this->isGranted('ROLE_MANAGER') ? $this->room->servers($cafe) : [],
+            // Pour le gérant : à qui donner les tables à chaque service (services), et maintenant (servers)
+            'services' => $services, 'servers' => \App\Service\Room\TableServers::choices($services, array_column($list, 'serverId')),
             'taxId' => $cafe->getTaxId(),
             'location' => $cafe->hasLocation() ? ['latitude' => $cafe->getLatitude(), 'longitude' => $cafe->getLongitude()] : null,
             'orderRadius' => \App\Service\Orders\ExpressOrders::ORDER_RADIUS, 'tables' => $list];

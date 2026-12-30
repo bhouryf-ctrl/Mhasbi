@@ -309,6 +309,9 @@ class RoomDraft {
     ]..sort();
   }
 
+  /// Service dont on voit les serveurs (morning, afternoon, evening), voir /api/tables
+  String? service;
+
   /// Envoyé tel quel à PUT /api/tables/plan. Les tables pas encore posées ne sont pas envoyées : elles ne changent pas.
   Json get body => {
     'plans': [
@@ -323,8 +326,8 @@ class RoomDraft {
           if (t['id'] != null) 'id': t['id'],
           'plan': planOf(t),
           for (final k in ['number', 'x', 'y', 'seats', 'shape', 'rotated', 'online']) k: t[k],
-          // Absent (réponse d'avant l'affectation) : le serveur de la table ne change pas
-          if (t.containsKey('serverId')) 'serverId': t['serverId'],
+          // Seulement s'il a été choisi ici : le serveur affiché est celui du service en cours, la table peut en avoir un autre le soir
+          if (t['serverPicked'] == true || (t['id'] == null && t['serverId'] != null)) ...{'serverId': t['serverId'], 'service': ?service},
         },
     ],
     'removed': removed,

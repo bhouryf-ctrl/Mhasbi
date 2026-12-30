@@ -119,10 +119,106 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('Le plan envoie le serveur seulement s\'il le connaît', () {
-    final old = table(1, x: 0)..remove('serverId');
-    final body = RoomDraft(tables: [old, table(2, x: 2, server: 7)], landmarks: []).body['tables'] as List;
+  Json person(int id, String name, String state, {bool waits = true, String? hours, bool leave = false}) => {'id': id, 'name': name, 'waits': waits, 'state': state, 'hours': hours, 'leave': leave};
+
+  Json service(String key, String start, String end, bool current, List<Json> people, {Object assigned = const [], Object usual = const [], bool planned = true}) => {
+    'key': key,
+    'start': start,
+    'end': end,
+    'current': current,
+    'planned': planned,
+    'people': people,
+    'assigned': assigned,
+    'usual': usual,
+  };
+
+  testWidgets('Le matin et le soir ont chacun leurs serveurs, ceux qui travaillent', (tester) async {
+    final sent = await show(
+      tester,
+      TableServersScreen(
+        data: {
+          'tables': [table(1, x: 0), table(2)],
+          'services': [
+            service('morning', '07:00', '15:00', true, [
+              person(7, 'Nour', 'busy', hours: '15:00 – 23:00'),
+              person(8, 'Rim', 'away', leave: true),
+              person(9, 'Sami', 'planned', hours: '07:00 – 15:00'),
+              person(10, 'Walid', 'free'),
+            ], usual: {'2': 'Rim'}),
+            service('evening', '15:00', '23:00', false, [
+              person(7, 'Nour', 'planned', hours: '15:00 – 23:00'),
+              person(8, 'Rim', 'away', leave: true),
+              person(9, 'Sami', 'busy', hours: '07:00 – 15:00'),
+              person(10, 'Walid', 'free'),
+            ]),
+          ],
+        },
+      ),
+      {'tables': <Object>[]},
+    );
+    expect(find.text('Sami · 0 · 07:00 – 15:00'), findsOneWidget);
+    expect(find.textContaining('Nour'), findsNothing, reason: 'elle travaille le soir');
+    expect(find.text('Rim ne travaille pas à ce service : à redonner, Table 2.'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('table-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quelqu\'un d\'autre ?'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Nour · 15:00 – 23:00')).onSelected, isNull);
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Rim · en congé')).onSelected, isNull);
+    await tester.tap(find.text('Walid · 0'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Table 2'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Table 2'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('Soir'), -200, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Soir'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sami'), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('table-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('table-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(sent.single['assignments'], [
+      {'tableId': 1, 'serverId': 9, 'service': 'morning'},
+      {'tableId': 2, 'serverId': 10, 'service': 'morning'},
+      {'tableId': 1, 'serverId': 7, 'service': 'evening'},
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Sans planning, ou sans personne à ce service, le gérant peut toujours choisir', (tester) async {
+    Json data(bool planned, String state) => {
+      'tables': [table(1, x: 0)],
+      'services': [
+        service('evening', '15:00', '23:00', true, [person(7, 'Nour', state)], planned: planned),
+      ],
+    };
+    await show(tester, TableServersScreen(key: const ValueKey(1), data: data(false, 'open')), {});
+    expect(find.text('Nour · 0'), findsOneWidget);
+    expect(find.textContaining('Aucun serveur au planning'), findsOneWidget);
+    await show(tester, TableServersScreen(key: const ValueKey(2), data: data(true, 'free')), {});
+    expect(find.text('Personne n\'est au planning pour ce service.'), findsOneWidget);
+    await tester.tap(find.text('Quelqu\'un d\'autre ?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nour · 0'));
+    await tester.tap(find.byKey(const ValueKey('table-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nour · 1'), findsOneWidget);
+  });
+
+  test('Le plan envoie le serveur seulement s\'il a été choisi en dessinant', () {
+    final draft = RoomDraft(tables: [table(1, x: 0, server: 7), table(2, x: 2, server: 7)], landmarks: [])..service = 'evening';
+    draft.tables[1]
+      ..['serverId'] = null
+      ..['serverPicked'] = true;
+    final body = draft.body['tables'] as List;
     expect((body[0] as Json).containsKey('serverId'), isFalse);
-    expect((body[1] as Json)['serverId'], 7);
+    expect((body[1] as Json)['service'], 'evening');
+    expect((body[1] as Json).containsKey('serverId'), isTrue);
   });
 }

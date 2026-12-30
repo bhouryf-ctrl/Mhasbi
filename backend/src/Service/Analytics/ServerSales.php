@@ -13,14 +13,14 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Chiffre d'affaires par serveur : chaque commande de table compte pour le serveur affecté à la table
- * quand la vente a été validée, quelle que soit la personne qui l'a saisie.
+ * au service où la vente a été validée, quelle que soit la personne qui l'a saisie.
  *
  * Les tables sans serveur et les ventes hors tables (caisse, comptage) sont à part, jamais attribuées à quelqu'un.
  * Mêmes montants que les autres analyses : prix de la carte, avant remise partenaire.
  */
 final class ServerSales
 {
-    public function __construct(private readonly EntityManagerInterface $em)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly \App\Service\Room\TableServers $tableServers)
     {
     }
 
@@ -38,7 +38,7 @@ final class ServerSales
         $previous = $this->byServer($cafe, $before, $beforeEnd);
         $assigned = [];
         foreach ($this->em->getRepository(DiningTable::class)->findBy(['cafe' => $cafe, 'active' => true], ['number' => 'ASC']) as $table) {
-            if (null !== $server = $table->getServer()) {
+            foreach ($this->tableServers->ofDay($table) as $server) {
                 $key = self::key($server->getId(), $server->getName());
                 $assigned[$key][] = $table->getDisplayName();
                 // Des tables, mais rien vendu sur la période : il apparaît quand même
@@ -75,7 +75,7 @@ final class ServerSales
             'away' => $this->away($cafe, $from, $to),
             'guests' => $this->guests($cafe, $from, $to),
             'withoutTable' => $this->withoutTable($cafe, $from, $to),
-            'assignedTables' => array_sum(array_map(\count(...), $assigned)),
+            'assignedTables' => \count(array_unique(array_merge([], ...array_values($assigned)))),
         ];
     }
 

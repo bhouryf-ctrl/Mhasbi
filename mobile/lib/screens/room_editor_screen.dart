@@ -32,7 +32,8 @@ class RoomEditorScreen extends StatefulWidget {
 
 class _RoomEditorScreenState extends State<RoomEditorScreen> {
   late final _before = ((widget.data['tables'] as List?) ?? const []).cast<Json>();
-  late final _draft = RoomDraft(tables: _before, landmarks: ((widget.data['landmarks'] as List?) ?? const []).cast<Json>(), plans: plansIn(widget.data), plan: widget.plan, size: widget.data['planSize'] as int? ?? 40);
+  late final _draft = RoomDraft(tables: _before, landmarks: ((widget.data['landmarks'] as List?) ?? const []).cast<Json>(), plans: plansIn(widget.data), plan: widget.plan, size: widget.data['planSize'] as int? ?? 40)
+    ..service = ((widget.data['services'] as List?) ?? const []).cast<Json>().where((s) => s['current'] == true).firstOrNull?['key'] as String?;
   int? _selected;
   bool _busy = false;
 
@@ -480,9 +481,13 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
           PickField<int?>(
             label: tr('Serveur de la table'),
             options: [(null, tr('Sans serveur')), for (final s in _servers) (s['id'] as int, s['name'] as String)],
-            value: t['serverId'] as int?,
+            value: _servers.any((s) => s['id'] == t['serverId']) ? t['serverId'] as int? : null,
             hint: tr('Sans serveur'),
-            onPick: (v) => _change(() => t['serverId'] = v),
+            onPick: (v) => _change(
+              () => t
+                ..['serverId'] = v
+                ..['serverPicked'] = true,
+            ),
           ),
           const SizedBox(height: Space.xs),
         ],

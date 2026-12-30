@@ -447,24 +447,24 @@ class TableOrder
         return $this->closure;
     }
 
-    public function markValidated(int $ticketNumber, ?User $by, CashClosure $closure): void
+    public function markValidated(int $ticketNumber, ?User $by, CashClosure $closure, ?Employee $server = null): void
     {
         $this->status = OrderStatus::Validated;
         $this->ticketNumber = $ticketNumber;
         $this->validatedAt = new \DateTimeImmutable();
         $this->validatedBy = $by;
         $this->closure = $closure;
-        $this->server = $this->diningTable?->getServer();
+        $this->server = $server;
         $this->serverName = $this->server?->getName();
         if (null !== $this->away) {
             $this->nameAway();
         }
     }
 
-    /** Serveur à qui la vente est comptée ; avant la validation, celui de la table */
+    /** Serveur à qui la vente est comptée ; vide avant la validation (voir TableServers::at) */
     public function getServerName(): ?string
     {
-        return OrderStatus::Pending === $this->status ? $this->diningTable?->getServer()?->getName() : $this->serverName;
+        return $this->serverName;
     }
 
     public function markServed(?string $paymentMethod = null): void

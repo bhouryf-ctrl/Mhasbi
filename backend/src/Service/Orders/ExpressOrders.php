@@ -58,6 +58,7 @@ final class ExpressOrders
         private readonly \App\Service\Register\DayState $day,
         private readonly \App\Service\Stock\Availability $availability,
         private readonly \App\Service\Menu\MenuParts $menus,
+        private readonly \App\Service\Room\TableServers $servers,
     ) {
     }
 
@@ -172,7 +173,7 @@ final class ExpressOrders
         if (null !== $closing && (null === $takenAt || $takenAt >= $closing->getClosedAt())) {
             $this->day->assertOpen($order->getCafe(), $order->getCafe()->businessDay());
         }
-        $this->em->wrapInTransaction(function () use ($order, $by, $quantities): void {
+        $this->em->wrapInTransaction(function () use ($order, $by, $quantities, $takenAt): void {
             // Verrou sur l'établissement : les numéros de ticket se suivent sans doublon ni trou
             $this->em->lock($order->getCafe(), LockMode::PESSIMISTIC_WRITE);
             $this->em->refresh($order);
@@ -205,7 +206,8 @@ final class ExpressOrders
             if (null !== $table = $order->getDiningTable()) {
                 $order->setSitting(($this->openBill($table)[0] ?? null)?->getSitting() ?? self::newSitting());
             }
-            $order->markValidated($ticket, $by, $closure);
+            // Prise sans internet : au serveur du service où elle a été prise
+            $order->markValidated($ticket, $by, $closure, null === $table ? null : $this->servers->at($table, $takenAt));
             $this->em->flush();
             $this->applyPartner($order, $by);
             $this->refreshSale($closure);
