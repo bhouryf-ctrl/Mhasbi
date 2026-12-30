@@ -108,7 +108,15 @@ const room = (() => {
         if (near(gaps[3])) x = x1; if (near(gaps[0])) y = y1; if (near(gaps[1])) r = r1; if (near(gaps[2])) b = b1;
         [w, h] = [r - x, b - y];
         if (l.type === 'terrace') return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#dfe8f6"/>` + [...Array(Math.ceil(w / 30))].map((_, i) => bush(Math.min(x + 12 + i * 30, r - 10), y + 12, 42)).join('') + name(cx, y + 48);
-        if (l.type === 'bar') { const z = 38 * s; return block(x, y, w, h, z, '#fff', '#2b416f') + name(x + w / 2, y + h / 2 - z * TILT); }
+        if (l.type === 'bar') {
+            const z = 38 * s, high = w < h, deep = high ? w : h, first = high ? x + w / 2 < (x1 + r1) / 2 : y + h / 2 < (y1 + b1) / 2;
+            // Un bar profond : un meuble contre le mur, la place du serveur, le comptoir du côté de la salle
+            if (deep > 120) {
+                const strip = (from, to) => { const [a, c] = first ? [from, to] : [deep - to, deep - from]; return high ? [x + a, y, c - a, h] : [x, y + a, w, c - a]; }, [bx, by, bw, bh] = strip(deep - 80, deep - 30);
+                const shelf = block(...strip(0, 34), 50 * s, '#fff', '#c3ccdb'), counter = block(bx, by, bw, bh, z, '#fff', '#2b416f');
+                return (first || high ? shelf + counter : counter + shelf) + name(high ? x + w / 2 : bx + bw / 2, high ? y + h / 2 : by + bh / 2 - z * TILT);
+            }
+            return block(x, y, w, h, z, '#fff', '#2b416f') + name(x + w / 2, y + h / 2 - z * TILT); }
         const low = 33 * s, wide = 7 * s, back = l.type === 'kitchen' ? block(x + 8, y + 8, w - 16, Math.min(36, h * .36), 31 * s, '#fff', '#c3ccdb') : '';
         return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#tiles)"/>${y > y1 ? block(x, y, w, wide, low, '#fbfaf7', '#d7dce6') : ''}${x > x1 ? block(x, y, wide, h, low, '#fbfaf7', '#edeef1') : ''}${back}`
             + (r < r1 ? block(r - wide, y, wide, h, low, '#fbfaf7', '#edeef1') : '') + (b < b1 ? block(x, b - wide, w, wide, low, '#fbfaf7', '#edeef1') : '') + name(x + w / 2, y + h * .7);

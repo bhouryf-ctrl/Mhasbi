@@ -160,6 +160,32 @@ class RoomDraft {
     openPlan['walls'] = corners == null ? null : RoomWalls.write(corners);
   }
 
+  /// Tourne tout le plan ouvert d'un quart de tour vers la droite : une photo prise de côté se redresse.
+  void turn() {
+    remember();
+    final w = walls;
+    final low = [
+      for (final t in placed) at(t['y']) + 1,
+      for (final l in marks) at(l['y']) + at(l['h']),
+      if (w != null) RoomWalls.bounds(w).bottom,
+    ].fold<double>(0, max);
+    double neat(double v) => (v * 100).round() / 100;
+    for (final t in placed) {
+      final (x, y) = (at(t['x']), at(t['y']));
+      t['x'] = neat(low - y - 1);
+      t['y'] = x;
+      if (t['shape'] != 'round') t['rotated'] = t['rotated'] != true;
+    }
+    for (final l in marks) {
+      final (x, y, wide, high) = (at(l['x']), at(l['y']), at(l['w']), at(l['h']));
+      l['x'] = neat(low - y - high);
+      l['y'] = x;
+      l['w'] = high;
+      l['h'] = wide;
+    }
+    if (w != null) openPlan['walls'] = RoomWalls.write([for (final c in w) Offset(low - c.dy, c.dx)]);
+  }
+
   /// Tables du plan ouvert restées hors des murs
   List<Json> get outside {
     final w = walls;

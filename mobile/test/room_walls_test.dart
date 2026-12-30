@@ -61,6 +61,14 @@ void main() {
       'facade': false,
     });
     expect(d.addLandmark('entrance')!['y'], closeTo(5.4, .01), reason: 'contre le mur de devant');
+    final before = d.body;
+    d.turn();
+    expect(d.outside, isEmpty);
+    expect(RoomWalls.bounds(d.walls!), const Rect.fromLTRB(0, 0, 6, 8));
+    for (var i = 0; i < 3; i++) {
+      d.turn();
+    }
+    expect(d.body, before, reason: 'quatre quarts de tour : retour au départ');
     d.merge([], []);
     expect(d.walls, isNull, reason: 'les murs suivent la photo, comme les repères');
     d.undo();

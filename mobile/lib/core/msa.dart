@@ -5082,4 +5082,5 @@ const standardArabic = <String, String>{
   'Un mur au fond, la haie devant.': 'جدار في الخلف وسياج نباتي في الأمام.',
   'Garder les murs trouvés': 'الاحتفاظ بالجدران المكتشفة',
   'Le trait bleu. Vous pourrez encore les corriger.': 'الخطّ الأزرق. يمكنك تصحيحها لاحقًا.',
+  'Tourner le plan': 'تدوير المخطط',
 };

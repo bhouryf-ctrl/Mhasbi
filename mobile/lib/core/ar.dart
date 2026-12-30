@@ -3916,4 +3916,5 @@ const arabic = <String, String>{
   'Un mur au fond, la haie devant.': 'حيط من لتالي، والنوّار من قدّام.',
   'Garder les murs trouvés': 'خلّي الحيوط اللي تلقاو',
   'Le trait bleu. Vous pourrez encore les corriger.': 'الخطّ الأزرق. تنجّم تصلّحهم من بعد.',
+  'Tourner le plan': 'دوّر البلان',
 };

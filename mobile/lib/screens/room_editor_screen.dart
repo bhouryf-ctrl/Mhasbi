@@ -428,6 +428,7 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
           ),
           OutlinedButton(onPressed: _drawWalls, child: Text(_draft.openPlan['outdoor'] == true ? tr('Contour') : tr('Murs'))),
           OutlinedButton(onPressed: _addLandmark, child: Text(tr('Repère'))),
+          if (_draft.placed.isNotEmpty) OutlinedButton(onPressed: () => setState(_draft.turn), child: Text(tr('Tourner le plan'))),
         ],
       ),
     ],
