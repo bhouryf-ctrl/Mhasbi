@@ -6,15 +6,19 @@ use Anthropic\Client;
 use GuzzleHttp\Client as HttpClient;
 
 /**
- * Choisit le service de lecture : Claude si une clé d'API est configurée
- * (variable ANTHROPIC_API_KEY), sinon saisie manuelle.
+ * Choisit le service de lecture : Claude si une clé d'API est configurée (variable ANTHROPIC_API_KEY),
+ * sinon la lecture sur notre serveur si elle y est installée (variable LOCAL_READER_PYTHON, donnée par le Dockerfile),
+ * sinon saisie manuelle.
  */
 final class DocumentReaderFactory
 {
-    public static function create(#[\SensitiveParameter] string $apiKey, string $model): DocumentReader
+    public static function create(#[\SensitiveParameter] string $apiKey, string $model, string $localPython = ''): DocumentReader
     {
         if ('' === trim($apiKey)) {
-            return new ManualEntryReader();
+            return '' === trim($localPython) ? new ManualEntryReader() : new LocalDocumentReader(
+                // Après le site : une lecture ne doit pas ralentir ceux qui travaillent
+                ['nice', '-n', '10', $localPython, \dirname(__DIR__, 3).'/reader/lire.py'],
+            );
         }
 
         return new ClaudeDocumentReader(

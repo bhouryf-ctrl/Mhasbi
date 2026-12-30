@@ -1,0 +1,11 @@
+# Lecture des photos sans service extérieur (reader/lire.py). Installé sans dépendances automatiques :
+# rapidocr-onnxruntime réclame opencv-python, dont la version « headless » suffit sur un serveur.
+rapidocr-onnxruntime==1.2.3
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+numpy==2.4.6
+pyclipper==1.4.0
+shapely==2.2.0
+PyYAML==6.0.5
+Pillow==13.0.0
+six==1.17.0

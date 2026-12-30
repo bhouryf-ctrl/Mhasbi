@@ -98,7 +98,9 @@ Photos and PDFs are read by Claude through the official Anthropic PHP SDK (`anth
 - The SDK retries automatically (2 attempts) with a 3-minute timeout. If the model refuses a document, the server retries on a fallback model.
 - When the service is down, the answer is incomplete or the photo cannot be read, the document still moves to "à vérifier" with its fields empty, so the manager types them in. A document is never blocked.
 
-Activation: set `ANTHROPIC_API_KEY` in `backend/.env.local` or in the server secrets. Without a key, the app stays in manual entry. `DOCUMENT_READER_MODEL` changes the model (default `claude-opus-5-5`).
+Sans clé, les photos sont lues sur notre propre serveur (`backend/reader/lire.py` : RapidOCR, Tesseract, puis des calculs), sans service extérieur ni coût par photo. Il faut `LOCAL_READER_PYTHON`, déjà donné par le `Dockerfile`. En local : `python3.11 -m venv lecture && lecture/bin/pip install --no-deps -r backend/reader/requirements.txt`, plus `tesseract-ocr-fra` et `poppler-utils`. Limites : pas d'arabe, pas de carte d'identité, écriture à la main jamais essayée.
+
+Pour passer par Claude, renseigner `ANTHROPIC_API_KEY` dans `backend/.env.local` ou dans les secrets du serveur : elle l'emporte sur la lecture locale. `DOCUMENT_READER_MODEL` change le modèle (`claude-opus-5-5` par défaut). Sans clé ni lecteur local, la saisie se fait à la main.
 
 Privacy: the photos are sent to Anthropic for reading. Mention this in the privacy policy.
 
@@ -156,7 +158,7 @@ Pour changer une réponse, modifier `answers.json`.
 
 `render.yaml` describes the hosting on Render: a PostgreSQL database and one Docker service (`Dockerfile`). The image builds the Flutter web app (served under `/app/`) and runs the Symfony API with FrankenPHP (`deploy/Caddyfile`). `deploy/start.sh` applies the migrations, starts the document-reading worker (Doctrine queue, no Redis needed) and sends the evening summary at 23:30 (Tunis time).
 
-To set the service up, create a Blueprint from the repository in Render, then fill in `ANTHROPIC_API_KEY` (document reading; without it, documents are entered by hand) and, if needed, `MAILER_DSN` in the service's environment. The current file uses the free plan, which is fine for a trial but not for production. On that plan the service sleeps after 15 minutes idle, document photos are lost on every redeploy, and the free database expires after 30 days. For production, switch to the `starter` plan, mount a disk on `/var/data` and set `DOCUMENT_STORAGE_DIR=/var/data/storage`.
+To set the service up, create a Blueprint from the repository in Render, then fill in `ANTHROPIC_API_KEY` (document reading by Claude; without it, photos are read on the server itself) and, if needed, `MAILER_DSN` in the service's environment. The current file uses the free plan, which is fine for a trial but not for production. On that plan the service sleeps after 15 minutes idle, document photos are lost on every redeploy, and the free database expires after 30 days. For production, switch to the `starter` plan, mount a disk on `/var/data` and set `DOCUMENT_STORAGE_DIR=/var/data/storage`.
 
 Test accounts: with `DEMO_PASSWORD` set, the demo café (`demo@`, `gerante@`, `caisse@mhasbi.test`) is created on first start. `TEST_ACCOUNTS="salah:restaurant:<password>"` gives each tester a separate demo business (`cafe` or `restaurant`; café when omitted), with three accounts: `salah@mhasbi.test` (owner), `salah.gerant@mhasbi.test` (manager) and `salah.salarie@mhasbi.test` (employee). Locally, run `bin/console app:demo:seed --for=salah --type=restaurant --password=…`. The data covers the previous month up to yesterday; to refresh a tester's data before a session, add their id to `TEST_ACCOUNTS_RESET` for one deploy, then remove it (otherwise each restart wipes what they entered).
 

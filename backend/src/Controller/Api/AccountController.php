@@ -8,6 +8,7 @@ use App\Enum\AccountRole;
 use App\Enum\Feature;
 use App\Enum\ValuationMethod;
 use App\Exception\BusinessRuleException;
+use App\Service\Reading\ManualEntryReader;
 use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Writer\PngWriter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -26,7 +27,7 @@ final class AccountController extends ApiController
     #[Route('/me', methods: ['GET'])]
     public function me(
         #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl,
-        #[Autowire(env: 'ANTHROPIC_API_KEY')] #[\SensitiveParameter] string $readerKey,
+        \App\Service\Reading\DocumentReader $reader,
         \App\Service\Billing\Subscriptions $subscriptions,
         \App\Service\Loyalty\Loyalty $loyalty,
         \App\Repository\UserRepository $users,
@@ -68,9 +69,9 @@ final class AccountController extends ApiController
             'loyalty' => $loyalty->isOn($cafe) ? array_diff_key($cafe->getLoyaltyProgram(), ['active' => true]) : null,
             'menuUrl' => $this->menuUrl($baseUrl),
             // Lecture automatique des photos disponible ? Sinon l'application prévient : saisie à la main
-            'autoReading' => '' !== trim($readerKey) && $cafe->hasFeature(Feature::PhotoReading),
+            'autoReading' => !$reader instanceof ManualEntryReader && $cafe->hasFeature(Feature::PhotoReading),
             // Lecture du ticket de caisse : une formule peut l'ouvrir sans les factures
-            'ticketReading' => '' !== trim($readerKey) && $cafe->hasFeature(Feature::TicketReading),
+            'ticketReading' => !$reader instanceof ManualEntryReader && $cafe->hasFeature(Feature::TicketReading),
             // Fonctionnalités ouvertes par l'éditeur : l'application cache les autres
             // (la paie est réservée au propriétaire)
             'features' => \App\Enum\AccountRole::Owner === $role ? $cafe->getFeatures() : ['payroll' => false] + $cafe->getFeatures(),

@@ -2,6 +2,8 @@
 
 namespace App\MessageHandler;
 
+use App\Entity\Article;
+use App\Entity\ArticleAlias;
 use App\Entity\Cafe;
 use App\Entity\CashClosure;
 use App\Entity\Invoice;
@@ -21,6 +23,7 @@ use App\Service\Reading\InvoiceReading;
 use App\Service\Reading\ManualEntryReader;
 use App\Service\Reading\ReadField;
 use App\Service\Reading\ReadingFailed;
+use App\Service\Reading\ReadsWithMenu;
 use App\Service\Storage\DocumentStorage;
 use App\Service\Text;
 use Doctrine\ORM\EntityManagerInterface;
@@ -85,7 +88,7 @@ final class ReadDocumentHandler
         [$reading, $error] = $this->attempt(
             $closure->getCafe(),
             $closure->getPages(),
-            $this->reader->readClosure(...),
+            fn (array $images) => $this->reader instanceof ReadsWithMenu ? $this->reader->readClosureWithMenu($images, $this->menu($closure->getCafe())) : $this->reader->readClosure($images),
             new ClosureReading(),
             'Lecture de la clôture {id} impossible : {reason}',
             $id,
@@ -241,6 +244,20 @@ final class ReadDocumentHandler
         }
 
         return null;
+    }
+
+    /** @return array<string, int> prix de vente par nom d'article, et par nom déjà relié à un article */
+    private function menu(Cafe $cafe): array
+    {
+        $menu = [];
+        foreach ($this->em->getRepository(ArticleAlias::class)->findBy(['cafe' => $cafe]) as $alias) {
+            $menu[$alias->getLabelKey()] = $alias->getArticle()->getSalePrice();
+        }
+        foreach ($this->em->getRepository(Article::class)->findBy(['cafe' => $cafe]) as $article) {
+            $menu[$article->getName()] = $article->getSalePrice();
+        }
+
+        return $menu;
     }
 
     /** @param list<string> $keys */

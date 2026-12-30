@@ -32,9 +32,11 @@ services:
     # Stockage des images : disque local en développement, stockage objet S3 (Europe) en production.
     App\Service\Storage\DocumentStorage: '@App\Service\Storage\LocalDocumentStorage'
 
-    # Service de lecture : Claude (vision) si ANTHROPIC_API_KEY est renseignée, sinon saisie manuelle.
+    # Service de lecture : Claude (vision) si ANTHROPIC_API_KEY est renseignée, sinon
+    # lecture sur notre serveur (reader/lire.py) si LOCAL_READER_PYTHON est renseignée, sinon saisie manuelle.
     App\Service\Reading\DocumentReader:
         factory: ['App\Service\Reading\DocumentReaderFactory', 'create']
         arguments:
             $apiKey: '%env(ANTHROPIC_API_KEY)%'
             $model: '%env(DOCUMENT_READER_MODEL)%'
+            $localPython: '%env(LOCAL_READER_PYTHON)%'
