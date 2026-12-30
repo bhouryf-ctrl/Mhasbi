@@ -31,6 +31,7 @@ final class Presenter
         private readonly DocumentChecker $checker,
         private readonly \Doctrine\ORM\EntityManagerInterface $em,
         private readonly \App\Service\Document\TicketCheck $checks,
+        private readonly \App\Service\Room\TableServers $tableServers,
     ) {
     }
 
@@ -354,7 +355,7 @@ final class Presenter
             'paid' => null !== $o->getPaidAt(),
             'payments' => $o->getPayments(),
             'takenBy' => $o->getTakenBy()?->getDisplayName(),
-            'server' => $o->getServerName(),
+            'server' => \App\Enum\OrderStatus::Pending === $o->getStatus() && null !== $o->getDiningTable() ? $this->tableServers->at($o->getDiningTable())?->getName() : $o->getServerName(),
             'sitting' => $o->getSitting(),
             'guests' => $o->getGuests(),
             'ticket' => null === $o->getTicketNumber() ? null : $this->ticket($o),

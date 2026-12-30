@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -5,10 +7,11 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/room_plan.dart';
+import '../ui/toast.dart';
 import '../ui/widgets.dart';
 import 'home_shell.dart';
 
-/// Mise en place : on choisit un serveur, puis on touche ses tables.
+/// Mise en place, service par service : on choisit une personne qui travaille, puis on touche ses tables.
 /// Rend la réponse du serveur une fois l'affectation enregistrée, null si le gérant abandonne.
 class TableServersScreen extends StatefulWidget {
   const TableServersScreen({super.key, required this.data});
@@ -22,19 +25,75 @@ class TableServersScreen extends StatefulWidget {
 
 class _TableServersScreenState extends State<TableServersScreen> {
   late final _tables = ((widget.data['tables'] as List?) ?? const []).cast<Json>();
-  late final _servers = ((widget.data['servers'] as List?) ?? const []).cast<Json>();
-  late final _before = {for (final t in _tables) t['id'] as int: t['serverId'] as int?};
-  late final _now = {..._before};
-  late int? _chosen = _servers.firstOrNull?['id'] as int?;
+
+  /// Services de la journée, chacun avec l'équipe et ce que chaque personne fait ce jour-là (voir TableServers::services)
+  late final _services = switch (((widget.data['services'] as List?) ?? const []).cast<Json>()) {
+    [] => [
+      // Réponse gardée d'une version d'avant : toute la journée, sans planning
+      <String, dynamic>{
+        'current': true,
+        'people': widget.data['servers'] ?? const [],
+        'assigned': {
+          for (final t in _tables)
+            if (t['serverId'] != null) '${t['id']}': t['serverId'],
+        },
+      },
+    ],
+    final all => all,
+  };
+  late int _at = math.max(0, _services.indexWhere((s) => s['current'] == true));
+  late final _before = [
+    for (final s in _services) {for (final t in _tables) t['id'] as int: _map(s['assigned'])['${t['id']}'] as int?},
+  ];
+  late final _plan = [for (final b in _before) {...b}];
+  late int? _chosen = _first;
   bool _busy = false;
 
-  /// Cuisine et caisse comprises ; au départ, seulement ceux qui servent en salle (ou qui ont déjà une table)
-  late bool _everyone = !_servers.any((s) => s['waits'] == true);
+  /// Personnes d'un autre poste, remplaçants et absents : montrés à la demande
+  bool _everyone = false;
 
-  Map<int, int?> get _changes => {
-    for (final e in _now.entries)
-      if (e.value != _before[e.key]) e.key: e.value,
-  };
+  Json get _service => _services[_at];
+  List<Json> get _servers => (_service['people'] as List).cast<Json>();
+  Map<int, int?> get _now => _plan[_at];
+
+  /// Le serveur envoie une liste vide quand il n'y a aucune table
+  static Map _map(Object? v) => v is Map ? v : const {};
+
+  static bool _works(Json s) => const {null, 'planned', 'open'}.contains(s['state']);
+
+  /// Ceux qu'on propose d'emblée : en salle et présents à ce service, ou qui ont déjà une table
+  List<Json> get _offered {
+    final working = _servers.where(_works).toList();
+    final waiting = working.any((s) => s['waits'] == true);
+    return [
+      for (final s in _servers)
+        if ((_works(s) && (!waiting || s['waits'] == true)) || _now.containsValue(s['id'])) s,
+    ];
+  }
+
+  List<Json> get _others => [
+    for (final s in _servers)
+      if (!_offered.contains(s) && (_works(s) || s['state'] == 'free')) s,
+  ];
+
+  List<Json> get _away => [
+    for (final s in _servers)
+      if (!_offered.contains(s) && !_works(s) && s['state'] != 'free') s,
+  ];
+
+  int? get _first => _offered.firstOrNull?['id'] as int?;
+
+  List<Json> get _changes => [
+    for (final (i, now) in _plan.indexed)
+      for (final e in now.entries)
+        if (e.value != _before[i][e.key]) {'tableId': e.key, 'serverId': e.value, 'service': ?_services[i]['key']},
+  ];
+
+  void _open(int service) => setState(() {
+    _at = service;
+    _everyone = false;
+    if (!_offered.any((s) => s['id'] == _chosen)) _chosen = _first;
+  });
 
   int _index(int? server) => _servers.indexWhere((s) => s['id'] == server);
 
@@ -49,18 +108,19 @@ class _TableServersScreenState extends State<TableServersScreen> {
   }
 
   /// Une table déjà à ce serveur est libérée ; sinon elle passe à lui.
-  void _tap(Json t) => setState(() {
-    final id = t['id'] as int;
-    _now[id] = _now[id] == _chosen ? null : _chosen;
-  });
+  void _tap(Json t) {
+    if (_chosen == null) return Toast.show(context, error: true, tr('Choisissez d\'abord une personne.'));
+    setState(() {
+      final id = t['id'] as int;
+      _now[id] = _now[id] == _chosen ? null : _chosen;
+    });
+  }
 
   Future<void> _save() async {
     setState(() => _busy = true);
     try {
       final data = await SessionScope.api(context).put('/api/tables/servers', {
-        'assignments': [
-          for (final e in _changes.entries) {'tableId': e.key, 'serverId': e.value},
-        ],
+        'assignments': _changes,
       }) as Json;
       if (mounted) Navigator.pop(context, data);
     } catch (e) {
@@ -160,29 +220,91 @@ class _TableServersScreenState extends State<TableServersScreen> {
     ),
   );
 
+  static String _serviceName(Json s) => switch (s['key']) {
+    'morning' => tr('Matin'),
+    'afternoon' => tr('Après-midi'),
+    _ => tr('Soir'),
+  };
+
+  Widget _chip(Json s) => ChoiceChip(
+    avatar: CircleAvatar(backgroundColor: serverTint(_index(s['id'] as int)).line, radius: 7),
+    label: Text(['${s['name']}', '${_now.values.where((v) => v == s['id']).length}', if (s['hours'] != null) ltr(s['hours'] as String)].join(' · ')),
+    showCheckmark: false,
+    selected: _chosen == s['id'],
+    onSelected: (_) => setState(() => _chosen = s['id'] as int),
+  );
+
+  Widget _chips(List<Widget> chips) => Wrap(spacing: Space.xs, runSpacing: Space.xs, children: chips);
+
   List<Widget> _choice() {
     final free = _now.values.where((v) => _index(v) < 0).length;
+    final offered = _offered, others = _others, away = _away;
+    final planned = _service['planned'] == true;
     return [
+      if (_services.length > 1) ...[
+        SegmentTabs(
+          items: [
+            for (final (i, s) in _services.indexed)
+              (i, switch (s['key']) {'morning' => Symbols.wb_twilight_rounded, 'afternoon' => Symbols.sunny_rounded, _ => Symbols.bedtime_rounded}, _serviceName(s)),
+          ],
+          selected: _at,
+          onSelect: _open,
+        ),
+        const SizedBox(height: Space.s),
+      ],
       Text(tr('Choisissez un serveur, puis touchez ses tables.'), style: TypeScale.h3),
+      if (_service['key'] != null) ...[
+        const SizedBox(height: Space.xxs),
+        Text(
+          !planned
+              ? tr('Aucun serveur au planning aujourd\'hui : toute l\'équipe est proposée.')
+              : offered.isEmpty
+              ? tr('Personne n\'est au planning pour ce service.')
+              : tr('Au planning aujourd\'hui, service de {0}.', [ltr('${_service['start']} – ${_service['end']}')]),
+          style: TypeScale.small,
+        ),
+      ],
       const SizedBox(height: Space.xs),
-      Wrap(
-        spacing: Space.xs,
-        runSpacing: Space.xs,
-        children: [
-          for (final (i, s) in _servers.indexed)
-            if (_everyone || s['waits'] == true || _now.containsValue(s['id']))
-              ChoiceChip(
-                avatar: CircleAvatar(backgroundColor: serverTint(i).line, radius: 7),
-                label: Text('${s['name']} · ${_now.values.where((v) => v == s['id']).length}'),
-                showCheckmark: false,
-                selected: _chosen == s['id'],
-                onSelected: (_) => setState(() => _chosen = s['id'] as int),
-              ),
-          if (!_everyone && _servers.any((s) => s['waits'] != true)) TextButton(onPressed: () => setState(() => _everyone = true), child: Text(tr('Toute l\'équipe'))),
+      _chips([
+        for (final s in offered) _chip(s),
+        if (!_everyone && (others.isNotEmpty || away.isNotEmpty)) TextButton(onPressed: () => setState(() => _everyone = true), child: Text(planned ? tr('Quelqu\'un d\'autre ?') : tr('Toute l\'équipe'))),
+      ]),
+      if (_everyone) ...[
+        if (others.isNotEmpty) ...[
+          if (planned) ...[const SizedBox(height: Space.s), Text(tr('Autre poste, ou remplaçant pour aujourd\'hui'), style: TypeScale.small)],
+          const SizedBox(height: Space.xs),
+          _chips([for (final s in others) _chip(s)]),
         ],
-      ),
+        if (away.isNotEmpty) ...[
+          const SizedBox(height: Space.s),
+          Text(tr('Ne travaillent pas à ce service. Si un horaire a changé, corrigez le planning.'), style: TypeScale.small),
+          const SizedBox(height: Space.xs),
+          _chips([
+            for (final s in away)
+              ChoiceChip(
+                label: Text('${s['name']} · ${s['state'] == 'busy' ? ltr(s['hours'] as String? ?? '') : (s['leave'] == true ? tr('en congé') : tr('absence notée'))}'),
+                selected: false,
+                onSelected: null,
+              ),
+          ]),
+        ],
+      ],
       const SizedBox(height: Space.xs),
       Text(free == 0 ? tr('Toutes les tables ont un serveur.') : tr('{0} table(s) sans serveur', [free]), style: TypeScale.small),
+      ..._usual(),
+    ];
+  }
+
+  /// Tables à redonner aujourd'hui : la personne qui les a d'habitude ne travaille pas à ce service.
+  List<Widget> _usual() {
+    final names = <String, List<String>>{};
+    final usual = _map(_service['usual']);
+    for (final t in _tables) {
+      final name = usual['${t['id']}'] as String?;
+      if (name != null && _name(t) == null) (names[name] ??= []).add(t['name'] as String);
+    }
+    return [
+      for (final e in names.entries) Text(tr('{0} ne travaille pas à ce service : à redonner, {1}.', [e.key, e.value.join(', ')]), style: TypeScale.small),
     ];
   }
 

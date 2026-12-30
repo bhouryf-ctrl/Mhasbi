@@ -1771,4 +1771,7 @@ const standardServer = <String, String>{
   'On reprend les articles d\'un de vos établissements de la même activité.': 'تُنسخ الأصناف من إحدى مؤسساتك ذات النشاط نفسه.',
   'Vous avez déjà un établissement « {0} » : donnez un autre nom, par exemple avec la ville.': 'لديك مؤسسة باسم « {0} »: أعط اسما آخر، مثلا مع المدينة.',
   'Un compte va jusqu\'à {0} établissements. Contactez Mhasbi pour en ouvrir davantage.': 'يصل الحساب إلى {0} مؤسسات. اتصل بـMhasbi لفتح المزيد.',
+  '{0} travaille aujourd\'hui ({1}), pas à ce service. Si son horaire a changé, corrigez d\'abord le planning.': 'يعمل {0} اليوم ({1})، وليس في هذه الفترة. إذا تغيّر توقيته، صحّح الجدول أولًا.',
+  '{0} ne travaille pas aujourd\'hui (congé ou absence) : choisissez une autre personne.': 'لا يعمل {0} اليوم (إجازة أو غياب): اختر شخصًا آخر.',
+  'Ce service n\'existe plus : rouvrez la page.': 'لم تعد هذه الفترة موجودة: أعد فتح الصفحة.',
 };
