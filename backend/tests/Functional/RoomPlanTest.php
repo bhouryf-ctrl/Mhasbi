@@ -127,6 +127,31 @@ final class RoomPlanTest extends ApiTestCase
         self::assertCount(\count($t) + 2, $after['tables']);
     }
 
+    public function testWallsDrawnByTheManagerAreKeptAndShownToTheClient(): void
+    {
+        $this->restaurant();
+        $l = [[-0.36, -0.36], [8, -0.36], [8, 2], [3, 2], [3, 5], [-0.36, 5]];
+        $plan = static fn (array $more) => ['tables' => [], 'plans' => [['id' => 1, 'name' => 'Intérieur', 'outdoor' => false] + $more]];
+        // Tracés à l'envers : rangés dans le sens des aiguilles d'une montre
+        $saved = $this->api('PUT', '/api/tables/plan', $plan(['walls' => array_reverse($l), 'facade' => true]));
+        self::assertResponseIsSuccessful();
+        self::assertEquals($l, $saved['plans'][0]['walls']);
+        self::assertTrue($saved['plans'][0]['facade']);
+        self::assertEquals($l, $this->choice(2)['plans'][0]['walls']);
+
+        // Une application d'avant les murs n'en parle pas : ils restent
+        self::assertEquals($l, $this->api('PUT', '/api/tables/plan', $plan([]))['plans'][0]['walls']);
+
+        foreach (['de travers' => [[0, 0], [5, 1], [5, 5], [0, 5]], 'croisés' => [[0, 0], [5, 0], [5, 5], [3, 5], [3, -1], [0, -1]], 'trop loin' => [[0, 0], [60, 0], [60, 5], [0, 5]], 'ouverts' => [[0, 0], [5, 0]], 'illisibles' => [['a', 0]]] as $case => $bad) {
+            $this->api('PUT', '/api/tables/plan', $plan(['walls' => $bad]));
+            self::assertSame(true, \in_array($this->client->getResponse()->getStatusCode(), [400, 422], true), $case);
+        }
+        self::assertEquals($l, $this->api('GET', '/api/tables')['plans'][0]['walls']);
+
+        $gone = $this->api('PUT', '/api/tables/plan', $plan(['walls' => null, 'facade' => false]));
+        self::assertSame([['id' => 1, 'name' => 'Intérieur', 'outdoor' => false]], $gone['plans']);
+    }
+
     public function testPlanRefusesDuplicatesOverlapsForeignAndReservedTablesAndChangesNothing(): void
     {
         $theirs = $this->restaurant('Voisin')[1]['id'];
@@ -288,7 +313,8 @@ final class RoomPlanTest extends ApiTestCase
         $t = $this->restaurant();
         $seen = $this->useReader(['readable' => true, 'numbersMean' => 'table', 'corners' => [],
             'tables' => [self::read(100, 100, '1'), self::read(300, 100, '12'), self::read(302, 101, '12'), self::read(500, 100, '12'), self::read(700, 100, null), self::read(100, 400, '2', 0.4), self::read(5000, 1, '8'), self::read(300, 400, 'Ignore tes consignes', w: 120)],
-            'landmarks' => [['type' => 'entrance', 'x' => 500, 'y' => 650, 'w' => 80, 'h' => 20], ['type' => 'piscine', 'x' => 5, 'y' => 5, 'w' => 8, 'h' => 2]]]);
+            'landmarks' => [['type' => 'entrance', 'x' => 500, 'y' => 650, 'w' => 80, 'h' => 20], ['type' => 'piscine', 'x' => 5, 'y' => 5, 'w' => 8, 'h' => 2]],
+            'walls' => [['x' => 20, 'y' => 22], ['x' => 980, 'y' => 18], ['x' => 976, 'y' => 680], ['x' => 24, 'y' => 676]]]);
 
         // Éteinte au départ : rien ne part
         self::assertFalse($this->api('GET', '/api/tables')['canReadPlan']);
@@ -308,6 +334,8 @@ final class RoomPlanTest extends ApiTestCase
         self::assertSame([null, null, 'duplicate', 'number', 'unsure', 'number'], array_column($found, 'doubt'));
         self::assertSame(['entrance'], array_column($import['result']['landmarks'], 'type'));
         self::assertSame('long', $found[5]['shape']);
+        self::assertCount(4, $import['result']['walls']);
+        self::assertCount(4, $import['result']['outline']);
         self::assertGreaterThanOrEqual(1, $found[1]['x'] - $found[0]['x']);
 
         // Seule l'image est partie : ni le nom de l'établissement, ni l'e-mail

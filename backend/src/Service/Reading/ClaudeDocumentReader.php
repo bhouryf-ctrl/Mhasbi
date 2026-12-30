@@ -182,6 +182,9 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
             Relève chaque table, les repères (entrée, bar ou comptoir, cuisine, terrasse, toilettes, fenêtres) et les
             quatre coins de la salle (haut gauche, haut droit, bas droit, bas gauche), tels qu'on les voit sur l'image :
             ils servent à redresser une photo prise de biais. corners = [] si la salle n'est pas un rectangle visible.
+            walls : le contour intérieur des murs de la salle, angle après angle, dans le sens des aiguilles d'une montre
+            en partant du haut à gauche, avec chaque décrochement (salle en L, renfoncement). Une porte ou une fenêtre ne
+            coupe pas le contour. Seulement ce qui est dessiné : walls = [] si aucun mur n'est dessiné ou s'il ne se ferme pas.
             numbersMean : « table » si les nombres écrits sur les tables sont des numéros de table (ils se suivent, sans
             répétition), « seats » si ce sont des nombres de places (souvent répétés : 2, 4, 6), « none » s'il n'y en a pas.
             readable = false si l'image n'est pas le plan d'une salle.
@@ -210,6 +213,7 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
             'readable' => ['type' => 'boolean'],
             'numbersMean' => ['type' => 'string', 'enum' => ['table', 'seats', 'none']],
             'corners' => ['type' => 'array', 'items' => self::object(['x' => ['type' => 'number'], 'y' => ['type' => 'number']])],
+            'walls' => ['type' => 'array', 'items' => self::object(['x' => ['type' => 'number'], 'y' => ['type' => 'number']])],
             'tables' => ['type' => 'array', 'items' => self::object($box + [
                 'shape' => ['type' => 'string', 'enum' => ['round', 'rectangle']],
                 'text' => ['type' => ['string', 'null']],

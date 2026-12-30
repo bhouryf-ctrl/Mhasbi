@@ -108,37 +108,84 @@ const room = (() => {
         if (near(gaps[3])) x = x1; if (near(gaps[0])) y = y1; if (near(gaps[1])) r = r1; if (near(gaps[2])) b = b1;
         [w, h] = [r - x, b - y];
         if (l.type === 'terrace') return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#dfe8f6"/>` + [...Array(Math.ceil(w / 30))].map((_, i) => bush(Math.min(x + 12 + i * 30, r - 10), y + 12, 42)).join('') + name(cx, y + 48);
-        if (l.type === 'bar') { const z = 38 * s; return block(x, y, w, h, z, '#fff', '#2b416f') + name(x + w / 2, y + h / 2 - z * TILT); }
+        if (l.type === 'bar') {
+            const z = 38 * s, high = w < h, deep = high ? w : h, first = high ? x + w / 2 < (x1 + r1) / 2 : y + h / 2 < (y1 + b1) / 2;
+            // Un bar profond : un meuble contre le mur, la place du serveur, le comptoir du côté de la salle
+            if (deep > 120) {
+                const strip = (from, to) => { const [a, c] = first ? [from, to] : [deep - to, deep - from]; return high ? [x + a, y, c - a, h] : [x, y + a, w, c - a]; }, [bx, by, bw, bh] = strip(deep - 80, deep - 30);
+                const shelf = block(...strip(0, 34), 50 * s, '#fff', '#c3ccdb'), counter = block(bx, by, bw, bh, z, '#fff', '#2b416f');
+                return (first || high ? shelf + counter : counter + shelf) + name(high ? x + w / 2 : bx + bw / 2, high ? y + h / 2 : by + bh / 2 - z * TILT);
+            }
+            return block(x, y, w, h, z, '#fff', '#2b416f') + name(x + w / 2, y + h / 2 - z * TILT); }
         const low = 33 * s, wide = 7 * s, back = l.type === 'kitchen' ? block(x + 8, y + 8, w - 16, Math.min(36, h * .36), 31 * s, '#fff', '#c3ccdb') : '';
         return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#tiles)"/>${y > y1 ? block(x, y, w, wide, low, '#fbfaf7', '#d7dce6') : ''}${x > x1 ? block(x, y, wide, h, low, '#fbfaf7', '#edeef1') : ''}${back}`
             + (r < r1 ? block(r - wide, y, wide, h, low, '#fbfaf7', '#edeef1') : '') + (b < b1 ? block(x, b - wide, w, wide, low, '#fbfaf7', '#edeef1') : '') + name(x + w / 2, y + h * .7);
     }
+    // Le contour de la salle, dans le sens des aiguilles d'une montre : pour chaque mur, son côté (0 fond, 1 droite, 2 devant, 3 gauche),
+    // sa place, d'où à où, et s'il déborde à chaque bout pour fermer l'angle. Même règle que dans l'application (RoomShape).
+    function outline(c) {
+        const n = c.length, path = 'M' + c.map((p) => p.join(' ')).join('L') + 'z';
+        const out = (i) => { const [a, b, d] = [c[(i + n - 1) % n], c[i], c[(i + 1) % n]]; return (b[0] - a[0]) * (d[1] - b[1]) - (b[1] - a[1]) * (d[0] - b[0]) > 0; };
+        const walls = c.map((a, i) => {
+            const j = (i + 1) % n, [dx, dy] = [c[j][0] - a[0], c[j][1] - a[1]], flat = Math.abs(dx) > Math.abs(dy), up = flat ? dx > 0 : dy > 0;
+            const [from, to] = flat ? [a[0], c[j][0]] : [a[1], c[j][1]];
+            return { side: flat ? (up ? 0 : 2) : up ? 1 : 3, at: flat ? a[1] : a[0], from: Math.min(from, to), to: Math.max(from, to), capFrom: out(up ? i : j), capTo: out(up ? j : i) };
+        });
+        const [xs, ys] = [c.map((p) => p[0]), c.map((p) => p[1])], bounds = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+        // Les murs autour d'un point : le plus proche de chaque côté
+        const around = (x, y) => walls.reduce((r, w) => {
+            const k = w.side % 2 ? y : x;
+            if (k < w.from || k > w.to) return r;
+            if (w.side === 0 && w.at <= y) r[1] = Math.max(r[1], w.at);
+            if (w.side === 1 && w.at >= x) r[2] = Math.min(r[2], w.at);
+            if (w.side === 2 && w.at >= y) r[3] = Math.min(r[3], w.at);
+            if (w.side === 3 && w.at <= x) r[0] = Math.max(r[0], w.at);
+            return r;
+        }, [...bounds]);
+        const has = (x, y) => walls.filter((w) => w.side % 2 && w.from <= y && y < w.to && x < w.at).length % 2 === 1;
+        // Un mur posé au sol, épais de t : x, y, largeur, hauteur
+        const thick = (w, t) => { const [a, b] = [w.from - (w.capFrom ? t : 0), w.to + (w.capTo ? t : 0)]; return [[a, w.at - t, b - a, t], [w.at, a, t, b - a], [a, w.at, b - a, t], [w.at - t, a, t, b - a]][w.side]; };
+        return { corners: c, path, walls, bounds, around, has, thick };
+    }
+    const rect = ([x, y, w, h], fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
     function drawPlan() {
         // Plusieurs plans (dedans, dehors) : un onglet pour chacun, seules ses tables sont dessinées
         const floors = data.plans || [];
         if (!floors.some((p) => p.id === floor)) floor = (floors.find((p) => data.tables.some((t) => (t.plan ?? 1) === p.id && t.state === 'free')) || floors[0] || { id: 1 }).id;
         $('.floors').hidden = floors.length < 2;
         $('.floors').innerHTML = floors.map((p) => `<button type="button" data-floor="${p.id}" aria-pressed="${p.id === floor}">${esc(say(p.name))}</button>`).join('');
-        const here = floors.find((p) => p.id === floor), outdoor = !!here?.outdoor, shown = data.tables.filter(on), landmarks = data.landmarks.filter(on);
+        const here = floors.find((p) => p.id === floor), outdoor = !!here?.outdoor, facade = outdoor && !!here?.facade, walled = !outdoor || facade, shown = data.tables.filter(on), landmarks = data.landmarks.filter(on);
         const all = [...shown.map((t) => [t.x, t.y, 1, 1]), ...landmarks.map((l) => [l.x, l.y, l.w, l.h])];
-        // Le mur suit les tables, à un passage près ; au-dessus, la hauteur du mur du fond
-        const s = roomy(shown, landmarks), t = 11 * s, high = outdoor ? 20 : 78 * s * TILT;
-        const [x1, y1, x2, y2] = [Math.min(...all.map((a) => a[0])) * 100 - 36, Math.min(...all.map((a) => a[1])) * 100 - 36, Math.max(...all.map((a) => a[0] + a[2])) * 100 + 36, Math.max(...all.map((a) => a[1] + a[3])) * 100 + 36];
+        // Les murs tracés par l'établissement ; sinon ils suivent les tables, à un passage près ; au-dessus, la hauteur du mur du fond
+        const s = roomy(shown, landmarks), t = 11 * s, high = walled ? 78 * s * TILT : 20;
+        const span = (list, by) => [Math.min(...list.map((a) => a[0])) * 100 - by, Math.min(...list.map((a) => a[1])) * 100 - by, Math.max(...list.map((a) => a[0] + a[2])) * 100 + by, Math.max(...list.map((a) => a[1] + a[3])) * 100 + by];
+        const auto = here?.walls ? null : span(all, 36), room = outline(here?.walls?.map((c) => [c[0] * 100, c[1] * 100]) ?? [[auto[0], auto[1]], [auto[2], auto[1]], [auto[2], auto[3]], [auto[0], auto[3]]]);
+        // Une table restée hors des murs se voit quand même
+        const every = span(shown.map((t) => [t.x, t.y, 1, 1]), 0), [x1, y1, x2, y2] = room.bounds.map((v, i) => i < 2 ? Math.min(v, every[i]) : Math.max(v, every[i]));
         const [x0, y0] = [x1 - 30, y1 - high - t - 14], [w, h] = [x2 + 30 - x0, y2 + 42 - y0];
         const cell = Math.min(90, Math.max(44 / s, (box.clientWidth || 340) / (w / 100)));
         const multiply = { free: [.89, .92, .97], picked: [.97, .75, .16], taken: [.6, .66, .75], small: [.93, .95, .98] };
-        const defs = `<defs><pattern id="floor" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="${outdoor ? '#e7e9eb' : '#f0f2f5'}"/><path d="M0 0H100M0 0V100" stroke="#dce1e9" stroke-width="3"/></pattern><pattern id="tiles" width="25" height="25" patternUnits="userSpaceOnUse"><rect width="25" height="25" fill="#f7f9fb"/><path d="M0 0H25M0 0V25" stroke="#dce1e9"/></pattern><filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter><clipPath id="inside"><rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}"/></clipPath>`
+        const defs = `<defs><pattern id="floor" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="${outdoor ? '#e7e9eb' : '#f0f2f5'}"/><path d="M0 0H100M0 0V100" stroke="#dce1e9" stroke-width="3"/></pattern><pattern id="tiles" width="25" height="25" patternUnits="userSpaceOnUse"><rect width="25" height="25" fill="#f7f9fb"/><path d="M0 0H25M0 0V25" stroke="#dce1e9"/></pattern><filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter><clipPath id="inside"><path d="${room.path}"/></clipPath>`
             + `<filter id="shade" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 .12 0 0 0 0 .18 0 0 0 0 .34 0 0 0 .62 0"/></filter>` + Object.entries(multiply).map(([k, [r, g, b]]) => `<filter id="c-${k}" color-interpolation-filters="sRGB"><feColorMatrix values="${r} 0 0 0 0 0 ${g} 0 0 0 0 0 ${b} 0 0 0 0 0 1 0"/></filter>`).join('') + '</defs>';
-        const row = (long) => [...Array(Math.floor(long / 30) + 1)].map((_, i) => i * 30);
-        const slab = `<rect x="${x1 - t + 12}" y="${y1 - t + 14}" width="${x2 - x1 + 2 * t}" height="${y2 - y1 + 2 * t + 8}" fill="#1f2f57" fill-opacity=".2" filter="url(#soft)"/>` + block(x1 - t, y1 - t, x2 - x1 + 2 * t, y2 - y1 + 2 * t + 8, 0, '#edeef1', '#edeef1') + `<rect x="${x1 - t}" y="${y1 - t}" width="${x2 - x1 + 2 * t}" height="${y2 - y1 + 2 * t}" fill="#fbfaf7"/><rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" fill="url(#floor)"/>`;
-        const walls = outdoor ? row(x2 - x1).map((d) => bush(x1 + d, y1 - 4)).join('') + row(y2 - y1).map((d) => bush(x1 - 4, y1 + d)).join('')
-            : `<path d="M${x1} ${y1}H${x2}v${32 * s}H${x1 + 51 * s}V${y2}H${x1}z" fill="#1f2f57" fill-opacity=".1"/><rect x="${x1}" y="${y1 - high}" width="${x2 - x1 + t}" height="${high}" fill="#d7dce6"/><rect x="${x1 - t}" y="${y1 - high - t}" width="${x2 - x1 + 2 * t}" height="${t}" fill="#fbfaf7"/><rect x="${x1 - t}" y="${y1 - high - t}" width="${t}" height="${y2 - y1 + 2 * t}" fill="#fbfaf7"/><rect x="${x1 - t}" y="${y2 + t - high}" width="${t}" height="${high}" fill="#edeef1"/>`;
+        const slabs = room.walls.map((w) => room.thick(w, t));
+        const slab = `<g transform="translate(12 14)" fill-opacity=".2" filter="url(#soft)"><path d="${room.path}${slabs.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h + 8}h${-w}z`).join('')}" fill="#1f2f57"/></g>`
+            + slabs.filter((_, i) => room.walls[i].side === 2).map(([x, y, w, h]) => rect([x, y + h, w, 8], '#edeef1')).join('') + slabs.map((r) => rect(r, '#fbfaf7')).join('') + `<path d="${room.path}" fill="url(#floor)"/>`;
+        const hedge = (sides) => room.walls.filter((w) => sides.includes(w.side)).flatMap((w) => [...Array(Math.floor((w.to - w.from) / 30) + 1)].map((_, i) => { const k = w.from + i * 30; return w.side % 2 ? [w.at + (w.side === 1 ? 4 : -4), k] : [k, w.at + (w.side === 2 ? 4 : -4)]; }));
+        // Les murs hauts, du fond vers l'avant ; ceux de devant et de droite restent bas pour voir la salle
+        const tall = room.walls.filter((w) => w.side === 0 || (w.side === 3 && !facade)).sort((a, b) => (a.side ? (a.from + a.to) / 2 : a.at) - (b.side ? (b.from + b.to) / 2 : b.at)).map((w) => {
+            const [x, y, long, deep] = room.thick(w, t);
+            return w.side ? rect([x, y - high, t, deep], '#fbfaf7') + rect([x, y + deep - high, t, high], '#edeef1') : rect([w.from, w.at - high, w.to - w.from + (w.capTo ? t : 0), high], '#d7dce6') + rect([x, y - high, long, t], '#fbfaf7');
+        }).join('');
+        const dark = room.walls.map((w) => w.side === 0 ? rect([w.from, w.at, w.to - w.from, 32 * s], '#1f2f57') : w.side === 3 && !facade ? rect([w.at, w.from, 51 * s, w.to - w.from], '#1f2f57') : '').join('');
+        const walls = walled ? `<g clip-path="url(#inside)"><g opacity=".1">${dark}</g></g>${tall}` : hedge([0, 3]).map(([x, y]) => bush(x, y)).join('');
         // Dehors, la haie s'ouvre devant l'entrée
         const door = (x, y) => landmarks.some((l) => l.type === 'entrance' && x > l.x * 100 - 12 && x < (l.x + l.w) * 100 + 12 && y > l.y * 100 - 80 && y < (l.y + l.h) * 100 + 80);
-        const front = outdoor ? row(y2 - y1).map((d) => door(x2 + 4, y1 + d) ? '' : bush(x2 + 4, y1 + d)).join('') + row(x2 - x1).map((d) => door(x1 + d, y2 + 4) ? '' : bush(x1 + d, y2 + 4)).join('') : '';
-        const marks = landmarks.map((l) => mark(l, [x1, y1, x2, y2], s)).join('');
+        const front = outdoor ? hedge(facade ? [2] : [1, 2]).sort((a, b) => a[1] - b[1]).map(([x, y]) => door(x, y) ? '' : bush(x, y)).join('') : '';
+        const marks = landmarks.map((l) => mark(l, room.around((l.x + l.w / 2) * 100, (l.y + l.h / 2) * 100), s)).join('');
         const p = 24 * s, free = (x, y) => ![...shown.map((t) => [t.x * 100 + 50 - 47 * s, t.y * 100 + 50 - 47 * s, 94 * s, 94 * s]), ...landmarks.map((l) => [l.x * 100 - 40, l.y * 100 - 40, l.w * 100 + 80, l.h * 100 + 80])].some(([a, b, c, d]) => x + p > a && x - p < a + c && y + p > b && y - p < b + d);
-        const things = [[x1 + p, y1 + p], [x2 - p, y1 + p], [x2 - p, y2 - p], [x1 + p, y2 - p]].filter(([x, y]) => free(x, y)).map(([x, y]) => [y, plant(x, y, s)]);
+        // Une plante dans chaque vrai coin libre : deux murs tout proches, et assez de place devant
+        const corner = ([x, y]) => { const n = room.around(x, y), k = p + 3; return room.has(x, y) && (x - n[0] < k || n[2] - x < k) && (y - n[1] < k || n[3] - y < k) && n[2] - n[0] > 120 && n[3] - n[1] > 120; };
+        const things = room.corners.flatMap(([x, y]) => [[x + p, y + p], [x - p, y + p], [x - p, y - p], [x + p, y - p]]).filter((c) => corner(c) && free(...c)).map(([x, y]) => [y, plant(x, y, s)]);
         let shades = '';
         shown.forEach((t) => {
             const chosen = picked.includes(t.id), state = chosen ? 'picked' : t.state, [bg, edge, ink] = colours[state], [tw, th] = size(t).map((v) => v * s);
