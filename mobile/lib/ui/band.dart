@@ -459,6 +459,19 @@ class _BandFrameState extends State<_BandFrame> {
   }
 }
 
+/// Une page à onglets : chaque [BandPage] placée dessous porte le même titre et montre les onglets sous son bandeau.
+class BandTabs extends InheritedWidget {
+  const BandTabs({super.key, required this.title, required this.bar, required super.child});
+
+  final String title;
+  final Widget bar;
+
+  static BandTabs? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<BandTabs>();
+
+  @override
+  bool updateShouldNotify(BandTabs old) => title != old.title || bar != old.bar;
+}
+
 /// Barre d'état du téléphone : foncée sur la page claire.
 SystemUiOverlayStyle get _overlay => Palette.current.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
 
@@ -508,7 +521,17 @@ class BandPage extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final desktop = width >= Breakpoints.desktop;
     final side = width < Breakpoints.tablet ? 14.0 : (desktop ? Space.l : 20.0);
-    final band = PageBand(title: title, sub: sub, actions: actions, home: home, onBack: onBack, ring: ring);
+    final tabs = BandTabs.maybeOf(context);
+    Widget band = PageBand(title: tabs?.title ?? title, sub: sub, actions: actions, home: home, onBack: onBack, ring: ring);
+    if (tabs != null) {
+      band = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          band,
+          Padding(padding: EdgeInsets.fromLTRB(side, 4, side, desktop ? 6 : 0), child: tabs.bar),
+        ],
+      );
+    }
     final gap = desktop ? 18.0 : 14.0;
     Widget page;
     if (body != null) {

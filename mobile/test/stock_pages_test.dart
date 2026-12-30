@@ -9,6 +9,7 @@ import 'package:mhasbi/core/api.dart';
 import 'package:mhasbi/core/offline.dart';
 import 'package:mhasbi/core/session.dart';
 import 'package:mhasbi/screens/handover_screen.dart';
+import 'package:mhasbi/screens/stock_page.dart';
 import 'package:mhasbi/screens/stock_screen.dart';
 
 Map<String, dynamic> _product(int id, String name, int quantity, {String unit = 'u', int min = 10, int ordered = 0, bool toOrder = false}) => {
@@ -131,5 +132,39 @@ void main() {
     expect(path, '/api/stock/3/losses');
     expect(body['reason'], 'Périmé');
     expect(tester.takeException(), isNull);
+  });
+
+  for (final size in [const Size(1440, 1000), const Size(390, 1400), const Size(320, 1400)]) {
+    testWidgets('Une seule page : les onglets passent du stock au comptage sans perdre la saisie, ${size.width.round()} px', (tester) async {
+      final tabs = <bool>[];
+      await _open(tester, StockPage(onTab: tabs.add), size);
+      expect(find.text('Valeur du stock'), findsOneWidget);
+      expect(find.text('Ce qui reste'), findsNothing);
+
+      await tester.tap(find.text('Restants et casse'));
+      await tester.pumpAndSettle();
+      expect(find.text('Valeur du stock'), findsNothing);
+      expect(find.text('Stock et pertes'), findsOneWidget);
+      await tester.enterText(_in(1, find.byType(TextField)).first, '3');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Stock'));
+      await tester.pumpAndSettle();
+      expect(find.text('Valeur du stock'), findsOneWidget);
+      await tester.tap(find.text('Restants et casse'));
+      await tester.pumpAndSettle();
+      expect(_in(1, find.text('3')), findsOneWidget);
+      expect(tabs, [true, false, true]);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('L\'ancienne adresse ouvre directement le comptage ; l\'employé n\'a ni onglets ni valeur du stock', (tester) async {
+    await _open(tester, const StockPage(initialCounting: true), const Size(390, 1400));
+    expect(find.text('Ce qui reste'), findsOneWidget);
+    await _open(tester, const HandoverScreen(), const Size(390, 1400));
+    expect(find.text('Stock et pertes'), findsNothing);
+    expect(find.text('Stock'), findsNothing);
+    expect(find.text('Valeur du stock'), findsNothing);
   });
 }

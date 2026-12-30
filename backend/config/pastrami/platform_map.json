@@ -220,7 +220,7 @@
         {
           "name": "Faire la fin de service",
           "steps": [
-            "Ouvre Restants et casse et choisis le service.",
+            "Ouvre Restants et casse (le gérant le trouve dans Stock et pertes, deuxième onglet) et choisis le service.",
             "Note ce qui reste et, s'il y en a, ce qui est cassé ou perdu.",
             "Touche Enregistrer."
           ]
@@ -357,7 +357,7 @@
         "manager"
       ],
       "feature": null,
-      "purpose": "Les produits qui restent, ceux à commander, les derniers mouvements, l'inventaire et les pertes.",
+      "purpose": "Les produits qui restent, ceux à commander, les derniers mouvements, l'inventaire et les pertes. Deux onglets en haut : Stock, et Restants et casse pour compter à la fin du service.",
       "actions": [
         {
           "guide_id": "stock.loss",
@@ -372,7 +372,7 @@
         {
           "guide_id": "stock.handover",
           "label": "Restants et casse",
-          "what": "compter ce qui reste"
+          "what": "deuxième onglet : compter ce qui reste et noter la casse à la fin du service"
         },
         {
           "guide_id": "stock.voice",
