@@ -47,13 +47,6 @@
   };
   document.readyState === 'complete' ? showScreens() : addEventListener('load', showScreens);
 
-  // Services : l'écran change avec la ligne lue
-  const rows = [...document.querySelectorAll('#services li')], views = document.querySelectorAll('#services .vitrine i');
-  if (window.IntersectionObserver) {
-    const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { const n = rows.indexOf(e.target); rows.forEach((r, i) => r.classList.toggle('lu', i === n)); views.forEach((v, i) => v.classList.toggle('vu', i === n)); } }), { rootMargin: '-52% 0px -47% 0px' });
-    rows.forEach(r => seen.observe(r));
-  }
-
   /* ---------- Le ruban ---------- */
 
   if (!root.classList.contains('ruban')) return;
@@ -416,7 +409,7 @@
   /* ---------- 5. Le défilement ---------- */
 
   // p : 0 ouverture, puis chaque heure i occupe [2i-1, 2i] ; 13 : sortie
-  const hours = [...document.querySelectorAll('.heure')], stage = document.querySelector('.journee'), LAST = hours.length * 2 + 1;
+  const hours = [...document.querySelectorAll('.heure')], stage = document.querySelector('.journee'), LAST = 13, STOPS = [0, 1, 3, 4, 5, 6, 9, 10, 11, 12, LAST], SLOT = [0, 0, 1, 1, 2, 3];
   let marks = [], wide = true;
   const track = (p, keys) => { for (let i = 1; i < keys.length; i++) if (p <= keys[i][0]) { const [a, x] = keys[i - 1], [b, y] = keys[i], t = smooth(a, b, p); return x + (y - x) * t; } return keys[keys.length - 1][1]; };
   // Point visé : une position sur le papier, suivie même quand les plis d'au-dessus bougent
@@ -428,21 +421,21 @@
     const vw = canvas.clientWidth, vh = canvas.clientHeight, dpr = min(devicePixelRatio || 1, vw < 700 ? 2 : 1.75), top = e => e.getBoundingClientRect().top + scrollY;
     if (canvas.width !== round(vw * dpr) || canvas.height !== round(vh * dpr)) { canvas.width = round(vw * dpr); canvas.height = round(vh * dpr); }
     wide = vw >= 900;
-    marks = [0, ...hours.flatMap(h => [top(h), top(h) + h.offsetHeight - vh]), top(stage) + stage.offsetHeight];
+    marks = [0, vh * .85, ...hours.flatMap(h => [top(h), top(h) + h.offsetHeight - vh]), top(stage) + stage.offsetHeight];
     const ar = vw / vh, deg = keys => keys.map(([p, v]) => [p, v * RAD]);
     // [p, valeur] : cadrage de chaque étape, sur ordinateur puis sur téléphone
     if (wide) {
       const cw = max(4, 6.9 / ar);
       heroY = 1.3;
       K = {
-        H: [[0, max(5.3, 8.2 / ar)], [.5, max(5.1, 7.9 / ar)], [1, 2.6], [2, 2.6], [3, 2.95], [4, 2.95], [5, 3.3], [6, 3.3], [7, 3.1], [8, 3.1], [9, cw], [10, cw], [11, 2.3], [LAST, 2.3]],
-        sx: [[0, .46], [1, .58], [4.22, .58], [4.72, -.58], [6.2, -.58], [7, -.52], [8.22, -.52], [8.8, .47], [10, .47], [11, .58], [LAST, .58]], sy: [[0, -.04], [LAST, -.05]],
+        H: [[0, max(4.9, 6.4 / ar)], [.5, max(4.7, 6.2 / ar)], [1, 2.6], [2, 2.6], [3, 2.95], [4, 2.95], [5, 3.3], [6, 3.3], [7, 3.1], [8, 3.1], [9, cw], [10, cw], [11, 2.3], [LAST, 2.3]],
+        sx: [[0, 0], [.35, 0], [1, .58], [4.22, .58], [4.72, -.58], [6.2, -.58], [7, -.52], [8.22, -.52], [8.8, .47], [10, .47], [11, .58], [LAST, .58]], sy: [[0, -.2], [1, -.05], [LAST, -.05]],
         yaw: deg([[0, -34], [1, -24], [2, -24], [3, -20], [4, -24], [5, 17], [6, 13], [7, 26], [8, 20], [9, -64], [10, -58], [11, -20], [12, -14], [LAST, -12]]),
         pitch: deg([[0, 17], [1, 6], [2, 6], [3, 9], [3.4, 17], [4, 17], [5, 13], [6, 12], [6.6, 14], [7.5, 38], [8, 38], [9, 16], [10, 14], [11, 8], [LAST, 8]]),
       };
     } else {
       // Sur téléphone, le ruban sort de sous le texte : on cadre l'espace qui reste en dessous
-      const free = [document.querySelector('.ouverture'), ...hours].map(h => { const b = min(vh * .72, h.querySelector('.texte').offsetHeight + 72); return [vh / (vh - b), -b / vh]; });
+      const free = [document.querySelector('.ouverture'), ...SLOT.map(i => hours[i])].map(h => { const b = min(vh * .72, h.querySelector('.texte').offsetHeight + 72); return [vh / (vh - b), -b / vh]; });
       const need = [[4.3, 3.7], [2.1, 1.75], [2.45, 1.7], [2.3, 1.7], [2.4, 2], [3, 3.7], [1.75, 1.7]].map(([h, w], i) => max(h * free[i][0], w / ar));
       const both = v => [[0, v[0]], ...v.slice(1).flatMap((x, i) => [[2 * i + 1, x], [2 * i + 2, x]]), [LAST, v[v.length - 1]]];
       heroY = 1.42;
@@ -458,7 +451,7 @@
     dirty = true;
   }
   // Un seul écran à la fois : les ventes à l'ouverture, puis celui de chaque heure. Une lumière le traverse.
-  const panels = [-1, 0, 1, 2, 3, 4, 5].map(k => {
+  const panels = [0, 1, 2, 3, 4, 5].map(k => {
     const e = document.createElement('div'), light = document.createElement('i');
     e.className = 'ecran'; e.style.setProperty('--e', `var(--e${k < 0 ? 4 : k})`); if (k === 2) e.append(direct); e.append(light); arc.append(e);
     return { e, k, light };
@@ -482,7 +475,7 @@
   };
   const uE = s => uOf(s);
   const FRONT = [[0, EDGE - 1.25], [.42, EDGE + .15], [1, uE(PLAN + ROW * ROWS) + .25], [2.1, uE(PLAN + ROW * ROWS) + .25], [3, uE(FOOT) + .22], [4.15, uE(FOOT) + .22], [5, uE(TICKET + TICKET_L) + .16], [6.1, uE(TICKET + TICKET_L) + .16], [7, uE(ROOM_END) + .3], [8.1, uE(ROOM_END) + .3], [8.75, uE(CURVE_END) + .5], [10.1, uE(CURVE_END) + .5], [10.8, UEND], [LAST, UEND]];
-  const progress = () => { const y = scrollY; for (let i = 1; i < marks.length; i++) if (y < marks[i]) return i - 1 + (y - marks[i - 1]) / (marks[i] - marks[i - 1]); return LAST; };
+  const progress = () => { const y = scrollY; for (let i = 1; i < marks.length; i++) if (y < marks[i]) return STOPS[i - 1] + (STOPS[i] - STOPS[i - 1]) * (y - marks[i - 1]) / (marks[i] - marks[i - 1]); return LAST; };
 
   const tag = document.querySelector('#pointe');
   let dirty = true, p = 0, sway = 0, swayV = 0, last = 0, px = 0, pxT = 0, visible = true;
@@ -491,7 +484,7 @@
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = min(.05, (now - last) / 1000 || .016); last = now;
-    const goal = progress(); root.classList.toggle('nuit', goal > 10.6); root.classList.toggle('apres', goal > LAST - .09);
+    const goal = progress(); root.classList.toggle('nuit', goal > .5); root.classList.toggle('apres', goal > LAST - .09);
     if (!visible) return;
     const old = p; p += (goal - p) * (1 - Math.exp(-dt * 9)); if (abs(goal - p) < .0004) p = goal;
     px += (pxT - px) * (1 - Math.exp(-dt * 5));
@@ -535,13 +528,13 @@
     }
     // Le point fort des ventes
     const high = smooth(9.2, 9.4, p) * (1 - smooth(10.3, 10.6, p));
-    if (high > .01) { const f = index(PEAK); extras.push([stem, NIGHT, place(0, PY[f], PZ[f], high)], [pin, YELLOW, place(0, PY[f] + .33 * high, PZ[f], high)]); }
+    if (high > .01) { const f = index(PEAK); extras.push([stem, ICE, place(0, PY[f], PZ[f], high)], [pin, YELLOW, place(0, PY[f] + .33 * high, PZ[f], high)]); }
     // Le viseur de l'appareil photo et la ligne de lecture
     const v = smooth(2.92, 3.04, p) * (1 - smooth(3.86, 3.95, p));
     if (v > .01) {
       const top = PY[index(INVOICE)] + .04, bot = PY[index(FOOT)] + .06, X = .6 + (1 - v) * .12, z = HANG + .02, e = .016 * v, l = .17;
       for (const x of [-1, 1]) for (const [y, d] of [[top, -1], [bot, 1]]) {
-        extras.push([unit, NIGHT, place(x * (X - l / 2), y, z, 1, 0, 0, [l, e, e]), 1], [unit, NIGHT, place(x * X, y + d * l / 2, z, 1, 0, 0, [e, l, e]), 1]);
+        extras.push([unit, WHITE, place(x * (X - l / 2), y, z, 1, 0, 0, [l, e, e]), 1], [unit, WHITE, place(x * X, y + d * l / 2, z, 1, 0, 0, [e, l, e]), 1]);
       }
       const r = i => PY[index(pleats[i] + D + RAIL)] - .012, sy = track(p, [[3.02, top], [step(0), r(0)], [step(0) + .19, r(0)], [step(1), r(1)], [step(1) + .19, r(1)], [step(2), r(2)], [step(2) + .1, r(2)], [3.84, bot]]);
       extras.push([unit, YELLOW, place(0, sy, HANG + .05, 1, 0, 0, [1.2 * v, .016, .01]), 1]);
