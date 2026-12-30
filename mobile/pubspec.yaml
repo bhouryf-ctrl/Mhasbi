@@ -39,6 +39,15 @@ flutter:
     - assets/login_phone.png
     - assets/room/chairs.webp
     - assets/room/plants.webp
+    # Lettres arabes (SIL Open Font License, voir IBMPlex-OFL.txt et NotoSansArabic-OFL.txt), chargées par
+    # lib/core/fonts.dart : déclarées dans fonts:, elles retarderaient l'ouverture pour tout le monde
+    - assets/fonts/IBMPlexSansArabic-400.ttf
+    - assets/fonts/IBMPlexSansArabic-500.ttf
+    - assets/fonts/IBMPlexSansArabic-600.ttf
+    - assets/fonts/IBMPlexSansArabic-700.ttf
+    - assets/fonts/NotoSansArabic-Regular.ttf
+    - assets/fonts/NotoSansArabic-SemiBold.ttf
+    - assets/fonts/NotoSansArabic-Bold.ttf
   fonts:
     # Police de l'interface, la même que le site : Schibsted Grotesk (SIL Open Font License, voir assets/fonts/SchibstedGrotesk-OFL.txt)
     - family: SchibstedGrotesk
@@ -50,25 +59,7 @@ flutter:
           weight: 600
         - asset: assets/fonts/SchibstedGrotesk-700.ttf
           weight: 700
-    # Lettres arabes de l'interface (même licence, voir IBMPlex-OFL.txt)
-    - family: IBMPlexSansArabic
-      fonts:
-        - asset: assets/fonts/IBMPlexSansArabic-400.ttf
-        - asset: assets/fonts/IBMPlexSansArabic-500.ttf
-          weight: 500
-        - asset: assets/fonts/IBMPlexSansArabic-600.ttf
-          weight: 600
-        - asset: assets/fonts/IBMPlexSansArabic-700.ttf
-          weight: 700
     # Nom de marque « Mhasbi » (SIL Open Font License, voir assets/fonts/Audiowide-OFL.txt)
     - family: Audiowide
       fonts:
         - asset: assets/fonts/Audiowide-Regular.ttf
-    # Interface en arabe (SIL Open Font License, voir assets/fonts/NotoSansArabic-OFL.txt)
-    - family: NotoSansArabic
-      fonts:
-        - asset: assets/fonts/NotoSansArabic-Regular.ttf
-        - asset: assets/fonts/NotoSansArabic-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/NotoSansArabic-Bold.ttf
-          weight: 700

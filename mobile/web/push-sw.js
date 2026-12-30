@@ -1,67 +1,164 @@
 'use strict';
 // Mhasbi : affiche les notifications push (demandes de l'équipe…) et ouvre l'appli au toucher.
-// Garde aussi les fichiers de l'appli sur l'appareil, pour la rouvrir sans internet.
+// Garde aussi les fichiers de l'appli sur l'appareil : elle s'ouvre sans attendre le réseau, et sans internet.
+//
+// À l'ouverture, tout vient de l'appareil. La version en ligne est comparée ensuite (fichiers.json, écrit par
+// deploy/liste-fichiers.sh) ; si elle a changé, seuls les fichiers modifiés sont téléchargés, dans une réserve à part.
+// L'ouverture suivante passe d'un coup à la nouvelle version. Chaque fichier gardé est vérifié par son empreinte :
+// deux versions ne se mélangent jamais, même si une mise en ligne tombe pendant le téléchargement.
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
 // Ce fichier sert aussi aux pages publiques (/menu/…) : seule l'appli se garde
 const APP = new URL(self.registration.scope).pathname === '/app/';
-const FILES = 'mhasbi-app';
-const PATIENCE = 6000;
+const FILES = 'mhasbi-app'; // + « - » et la version ; sans version : l'ancienne réserve, d'avant ce fonctionnement
+const STATE = 'mhasbi-etat';
+const CURRENT = '/app/.version-ouverte';
+const READY = '/app/.version-prete';
+const LIST = '/app/fichiers.json';
+const NEEDED = ['index.html', 'flutter_bootstrap.js', 'main.dart.js'];
 
-const isAppFile = (url) => APP && url.origin === self.location.origin && url.pathname.startsWith('/app/') && !url.pathname.endsWith('/push-sw.js');
+const isAppFile = (url) => url.origin === self.location.origin && url.pathname.startsWith('/app/') && !['/app/push-sw.js', LIST].includes(url.pathname);
+const cacheOf = (list) => `${FILES}-${list.version}`;
+const isOurs = (name) => name === FILES || name.startsWith(`${FILES}-`);
 
 // Une page de l'appli, quelle que soit son adresse, est toujours la même
-const keyOf = (request) => (request.mode === 'navigate' ? '/app/' : new URL(request.url).pathname);
+const nameOf = (pathname) => (pathname === '/app/' ? 'index.html' : decodeURIComponent(pathname.slice('/app/'.length)));
+const pathOf = (name) => (name === 'index.html' ? '/app/' : new URL(name.split('/').map(encodeURIComponent).join('/'), self.registration.scope).pathname);
 
-async function fromNetwork(request) {
-  const response = await fetch(request);
-  if (response.ok && response.type === 'basic' && !response.redirected) {
-    const copy = response.clone();
-    caches.open(FILES).then((cache) => cache.put(keyOf(request), copy)).catch(() => {});
-  }
-  return response;
+async function readState(key) {
+  const saved = await caches.match(key, { cacheName: STATE });
+  return saved ? saved.json() : null;
 }
 
-// Internet d'abord, pour avoir la dernière version ; la copie gardée s'il manque ou s'il traîne
+async function writeState(key, list) {
+  const cache = await caches.open(STATE);
+  await (list ? cache.put(key, new Response(JSON.stringify(list))) : cache.delete(key));
+}
+
+// Version ouverte, gardée en mémoire tant que ce script vit
+let current;
+const currentList = async () => (current === undefined ? (current = await readState(CURRENT)) : current);
+
+async function matches(response, hash) {
+  const digest = await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer());
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('') === hash;
+}
+
+const cacheable = (response) => response.ok && response.type === 'basic' && !response.redirected;
+
+// Ouverture d'une page : la version prête, s'il y en a une, remplace l'ancienne
+async function openPage(request) {
+  const ready = await readState(READY);
+  if (ready) {
+    current = ready;
+    await writeState(CURRENT, ready);
+    await writeState(READY, null);
+    for (const name of await caches.keys()) if (isOurs(name) && name !== cacheOf(ready)) await caches.delete(name);
+  }
+  return serve(request, '/app/');
+}
+
+async function serve(request, path) {
+  const list = await currentList();
+  const saved = list && (await caches.match(path, { cacheName: cacheOf(list) }));
+  if (saved) return saved;
+  try {
+    const response = await fetch(request);
+    const hash = list && list.files[nameOf(path)];
+    if (hash && cacheable(response)) {
+      const copy = response.clone();
+      matches(copy, hash).then(async (same) => same && (await caches.open(cacheOf(list))).put(path, copy)).catch(() => {});
+    }
+    return response;
+  } catch (e) {
+    // Sans internet : à défaut, une copie de l'ancienne réserve
+    const old = await caches.match(path, { cacheName: FILES });
+    if (old) return old;
+    throw e;
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET' || !isAppFile(new URL(request.url))) return;
-  event.respondWith(
-    (async () => {
-      const saved = await caches.match(keyOf(request), { cacheName: FILES });
-      if (!saved) return fromNetwork(request);
-      const network = fromNetwork(request);
-      network.catch(() => {});
-      const late = new Promise((resolve) => setTimeout(() => resolve(saved), PATIENCE));
-      try {
-        const response = await Promise.race([network, late]);
-        return response.status >= 500 ? saved : response;
-      } catch (e) {
-        return saved;
-      }
-    })(),
-  );
+  if (!APP || request.method !== 'GET') return;
+  if (request.mode === 'navigate') {
+    if (new URL(request.url).pathname.startsWith('/app/')) event.respondWith(openPage(request));
+    return;
+  }
+  const url = new URL(request.url);
+  if (isAppFile(url)) event.respondWith(serve(request, url.pathname));
 });
 
-// Première ouverture : l'appli donne la liste de ses fichiers, chargés avant que ce script soit prêt
+// Compare avec la version en ligne et prépare la nouvelle. Renvoie vrai si elle attend la prochaine ouverture.
+async function prepare(used) {
+  const answer = await fetch(LIST, { cache: 'no-store' });
+  if (!answer.ok || !(answer.headers.get('content-type') || '').includes('json')) return false;
+  const next = await answer.json();
+  const list = await currentList();
+  const ready = await readState(READY);
+  if (list && list.version === next.version) {
+    // Retour à la version ouverte : celle qui était prête n'a plus lieu d'être
+    if (ready) await writeState(READY, null);
+  } else if (ready && ready.version === next.version) {
+    return true;
+  }
+
+  // Ce que cet appareil utilise : ce que la page a chargé et ce qui est déjà gardé
+  const names = new Set([...NEEDED, ...used]);
+  const caches_ = [];
+  for (const name of await caches.keys()) {
+    if (!isOurs(name)) continue;
+    const cache = await caches.open(name);
+    caches_.push(cache);
+    for (const request of await cache.keys()) names.add(nameOf(new URL(request.url).pathname));
+  }
+
+  const target = await caches.open(cacheOf(next));
+  for (const name of names) {
+    const hash = next.files[name];
+    const path = pathOf(name);
+    if (!hash || (await target.match(path))) continue;
+    let found = null;
+    for (const cache of caches_) {
+      const saved = await cache.match(path);
+      if (saved && (await matches(saved, hash))) {
+        found = saved;
+        break;
+      }
+    }
+    if (!found) {
+      found = await fetch(path, { cache: 'no-cache' });
+      // Une autre mise en ligne est passée entre-temps : on recommencera
+      if (!cacheable(found) || !(await matches(found, hash))) throw new Error(`Fichier différent de la liste : ${name}`);
+    }
+    await target.put(path, found);
+  }
+
+  if (list && list.version === next.version) return false;
+  if (!list) {
+    // Première fois : la page affichée vient du réseau, rien à remplacer
+    current = next;
+    await writeState(CURRENT, next);
+    await caches.delete(FILES);
+    return false;
+  }
+  await writeState(READY, next);
+  for (const name of await caches.keys()) if (isOurs(name) && ![cacheOf(list), cacheOf(next)].includes(name)) await caches.delete(name);
+  return true;
+}
+
+// La page, une fois affichée, donne la liste de ses fichiers et demande s'il y a du nouveau
+let preparing = null;
 self.addEventListener('message', (event) => {
   if (!APP || !event.data || !Array.isArray(event.data.keep)) return;
+  const used = event.data.keep.map((link) => new URL(link, self.registration.scope)).filter(isAppFile).map((url) => nameOf(url.pathname));
+  preparing ??= prepare(used).finally(() => (preparing = null));
   event.waitUntil(
-    (async () => {
-      const cache = await caches.open(FILES);
-      for (const link of event.data.keep) {
-        const url = new URL(link, self.location.href);
-        if (!isAppFile(url) || (await cache.match(url.pathname))) continue;
-        try {
-          const response = await fetch(url.href, { cache: 'force-cache' });
-          if (response.ok) await cache.put(url.pathname, response);
-        } catch (e) {
-          // Réessayé à la prochaine ouverture
-        }
-      }
-    })(),
+    preparing.then((ready) => ready && event.source && event.source.postMessage({ newVersion: true })).catch(() => {
+      // Réessayé à la prochaine ouverture
+    }),
   );
 });
 
