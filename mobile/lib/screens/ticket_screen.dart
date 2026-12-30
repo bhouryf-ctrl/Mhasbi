@@ -390,6 +390,8 @@ class _TicketScreenState extends State<TicketScreen> {
           _error == null ? const SizedBox(height: 320, child: PageSkeleton()) : FailNote(tr('La journée ne se charge pas.'), onRetry: _load)
         else ...[
           if (_full) Note(tr(_ownCount ? 'Tickets lus du mois épuisés. Ils reviennent le {0}.' : 'Photos du mois épuisées. Elles reviennent le {0}.', [date(isoDate(DateTime(DateTime.now().year, DateTime.now().month + 1)))]), mood: Mood.warn),
+          // Sans ce message, une photo que personne ne lira passe pour un scan en panne
+          if (!_full && _boss && _me?.ticketReading == false) Note(tr('Lecture automatique indisponible : vous écrirez les informations vous-même.'), mood: Mood.warn),
           if (wide)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
