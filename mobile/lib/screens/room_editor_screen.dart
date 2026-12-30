@@ -10,11 +10,12 @@ import '../ui/pieces.dart' show PickField;
 import '../ui/room_plan.dart';
 import '../ui/toast.dart';
 import '../ui/widgets.dart';
+import 'room_walls_screen.dart';
 
 /// Dessin du plan de salle : tables posées et déplacées au doigt, numéros, places, formes, repères.
 /// Rend la réponse du serveur une fois le plan enregistré, null si le gérant abandonne.
 class RoomEditorScreen extends StatefulWidget {
-  const RoomEditorScreen({super.key, required this.data, this.plan = 1, this.found, this.marks = const []});
+  const RoomEditorScreen({super.key, required this.data, this.plan = 1, this.found, this.marks = const [], this.walls});
 
   /// Réponse de /api/tables
   final Json data;
@@ -25,6 +26,9 @@ class RoomEditorScreen extends StatefulWidget {
   /// Tables et repères lus sur une photo, déjà vérifiés par le gérant
   final List<Json>? found;
   final List<Json> marks;
+
+  /// Murs lus sur la même photo : « walls » d'un plan, ou null
+  final Object? walls;
 
   @override
   State<RoomEditorScreen> createState() => _RoomEditorScreenState();
@@ -43,7 +47,7 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.found != null) _draft.merge(widget.found!, widget.marks);
+    if (widget.found != null) _draft.merge(widget.found!, widget.marks, walls: widget.walls);
   }
 
   void _change(VoidCallback edit) => setState(() {
@@ -116,6 +120,15 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
     if (l != null) setState(() => _selected = l['key'] as int);
   }
 
+  Future<void> _drawWalls() async {
+    final answer = await Navigator.of(context).push<({List<Offset>? walls})>(
+      MaterialPageRoute(
+        builder: (_) => RoomWallsScreen(tables: _draft.placed, landmarks: _draft.marks, plan: _draft.openPlan, size: _draft.size),
+      ),
+    );
+    if (answer != null && mounted) setState(() => _draft.setWalls(answer.walls));
+  }
+
   void _openPlan(int plan) => setState(() {
     _draft.plan = plan;
     _selected = null;
@@ -132,8 +145,8 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
     setState(() {
       _selected = null;
       if (answer['remove'] == true) return _draft.removePlan(plan!['id'] as int);
-      final name = answer['name'] as String, outdoor = answer['outdoor'] as bool;
-      plan == null ? _draft.addPlan(name, outdoor: outdoor) : _draft.changePlan(plan['id'] as int, name, outdoor: outdoor);
+      final name = answer['name'] as String, outdoor = answer['outdoor'] as bool, facade = outdoor && answer['facade'] == true;
+      plan == null ? _draft.addPlan(name, outdoor: outdoor, facade: facade) : _draft.changePlan(plan['id'] as int, name, outdoor: outdoor, facade: facade);
     });
   }
 
@@ -242,8 +255,10 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
     Widget plan(double height) => RoomPlan(
       tables: _draft.placed,
       landmarks: _draft.marks,
-      outdoor: _draft.plans.firstWhere((p) => p['id'] == _draft.plan)['outdoor'] == true,
-      title: _draft.plans.length < 2 ? null : planName(_draft.plans.firstWhere((p) => p['id'] == _draft.plan)),
+      outdoor: _draft.openPlan['outdoor'] == true,
+      walls: _draft.walls,
+      facade: _draft.openPlan['facade'] == true,
+      title: _draft.plans.length < 2 ? null : planName(_draft.openPlan),
       size: _draft.size,
       maxHeight: height,
       tint: tint,
@@ -289,11 +304,12 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, box) {
-              final warning = problem == null
+              final out = _draft.outside;
+              final warning = problem == null && out.isEmpty
                   ? null
                   : Padding(
                       padding: const EdgeInsets.only(bottom: Space.xs),
-                      child: Notice(problem, tone: Tone.danger),
+                      child: problem == null ? Notice(tr('Hors des murs : {0}. Glissez-les dans la salle.', [out.map((t) => t['number']).join(', ')]), tone: Tone.warn) : Notice(problem, tone: Tone.danger),
                     );
               if (box.maxWidth >= 900) {
                 return Padding(
@@ -410,6 +426,7 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
             },
             child: Text(tr('Rangée de 4')),
           ),
+          OutlinedButton(onPressed: _drawWalls, child: Text(_draft.openPlan['outdoor'] == true ? tr('Contour') : tr('Murs'))),
           OutlinedButton(onPressed: _addLandmark, child: Text(tr('Repère'))),
         ],
       ),
@@ -571,6 +588,7 @@ class _PlanDialogState extends State<_PlanDialog> {
 
   /// Nom proposé choisi ; nul : celui qui est écrit
   late String? _preset = widget.plan == null ? _free.firstOrNull : null;
+  late bool _facade = widget.plan?['facade'] == true;
   late bool _outdoor = widget.plan == null ? _outside(_preset) : widget.plan!['outdoor'] == true;
   late final _name = TextEditingController(text: widget.plan == null ? '' : planName(widget.plan!));
 
@@ -630,6 +648,14 @@ class _PlanDialogState extends State<_PlanDialog> {
               title: Text(tr('En plein air')),
               subtitle: Text(tr('Dessiné avec des dalles et une haie, sans murs.')),
             ),
+            if (_outdoor)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _facade,
+                onChanged: (v) => setState(() => _facade = v),
+                title: Text(tr('Contre le bâtiment')),
+                subtitle: Text(tr('Un mur au fond, la haie devant.')),
+              ),
             if (plan != null && plan['id'] != RoomDraft.firstPlan) ...[
               TextButton.icon(
                 onPressed: () => Navigator.pop(context, <String, dynamic>{'remove': true}),
@@ -644,7 +670,7 @@ class _PlanDialogState extends State<_PlanDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
-        FilledButton(onPressed: _value.isEmpty ? null : () => Navigator.pop(context, <String, dynamic>{'name': _value, 'outdoor': _outdoor}), child: Text(tr('Valider'))),
+        FilledButton(onPressed: _value.isEmpty ? null : () => Navigator.pop(context, <String, dynamic>{'name': _value, 'outdoor': _outdoor, 'facade': _facade}), child: Text(tr('Valider'))),
       ],
     );
   }

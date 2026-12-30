@@ -200,7 +200,7 @@ class Cafe
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $floorLandmarks = [];
 
-    /** @var list<array{id: int, name: string, outdoor: bool}> plans de l'établissement ; vide : un seul, l'intérieur */
+    /** @var list<array{id: int, name: string, outdoor: bool, walls?: list<array{float, float}>, facade?: bool}> plans de l'établissement ; vide : un seul, l'intérieur */
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $floorPlans = [];
 
@@ -614,13 +614,13 @@ class Cafe
         return $this;
     }
 
-    /** @return non-empty-list<array{id: int, name: string, outdoor: bool}> le plan 1 existe toujours */
+    /** @return non-empty-list<array{id: int, name: string, outdoor: bool, walls?: list<array{float, float}>, facade?: bool}> le plan 1 existe toujours */
     public function getFloorPlans(): array
     {
         return [] === $this->floorPlans ? [['id' => DiningTable::FIRST_PLAN, 'name' => 'Intérieur', 'outdoor' => false]] : $this->floorPlans;
     }
 
-    /** @param list<array{id: int, name: string, outdoor: bool}> $plans */
+    /** @param list<array{id: int, name: string, outdoor: bool, walls?: list<array{float, float}>, facade?: bool}> $plans */
     public function setFloorPlans(array $plans): static
     {
         $this->floorPlans = array_values($plans);

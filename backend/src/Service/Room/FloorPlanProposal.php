@@ -17,7 +17,7 @@ final class FloorPlanProposal
     /**
      * @param array<string, mixed> $data
      *
-     * @return array{numbersMean: string, tables: list<array<string, mixed>>, landmarks: list<array<string, mixed>>}|null null : aucune table
+     * @return array{numbersMean: string, tables: list<array<string, mixed>>, landmarks: list<array<string, mixed>>, walls: list<array{float, float}>|null, outline: list<array{float, float}>|null}|null null : aucune table
      */
     public static function from(int $width, int $height, array $data): ?array
     {
@@ -35,7 +35,8 @@ final class FloorPlanProposal
         if ([] === $boxes) {
             return null;
         }
-        [$map, $w, $h] = self::straighten(self::rows($data['corners'] ?? null), $width, $height, $boxes);
+        $outline = self::outline(self::rows($data['walls'] ?? null), $width, $height);
+        [$map, $w, $h] = self::straighten(self::rows($data['corners'] ?? null), $width, $height, $boxes, $outline);
         $points = array_map(static fn (array $b) => $map($b['x'], $b['y']), $boxes);
         $sizes = [];
         foreach ($boxes as $b) {
@@ -90,13 +91,40 @@ final class FloorPlanProposal
                 'w' => round(max(0.4, min(DiningTable::PLAN_SIZE - $x, abs($x2 - $x1) * $scale)), 1), 'h' => round(max(0.4, min(DiningTable::PLAN_SIZE - $y, abs($y2 - $y1) * $scale)), 1)];
         }
 
-        return ['numbersMean' => $mean, 'tables' => $tables, 'landmarks' => $landmarks];
+        $walls = [] === $outline ? null : RoomWalls::square(array_map(static function (array $p) use ($map, $scale): array {
+            [$x, $y] = $map(...$p);
+
+            return [max(-1, min(DiningTable::PLAN_SIZE + 1, $x * $scale)), max(-1, min(DiningTable::PLAN_SIZE + 1, $y * $scale))];
+        }, $outline));
+        // Des murs qui laissent des tables dehors ont été mal lus
+        if (null !== $walls) {
+            $inside = array_filter($tables, static fn (array $t) => RoomWalls::contains($walls, $t['x'] + 0.5, $t['y'] + 0.5));
+            $walls = \count($inside) >= 0.8 * \count($tables) ? $walls : null;
+        }
+
+        return ['numbersMean' => $mean, 'tables' => $tables, 'landmarks' => $landmarks, 'walls' => $walls,
+            // Le trait suivi sur l'image, de 0 à 1, pour le montrer sur la photo
+            'outline' => null === $walls ? null : array_map(static fn (array $p) => [round($p[0] / $width, 4), round($p[1] / $height, 4)], $outline)];
     }
 
     /** @return list<array<string, mixed>> */
     private static function rows(mixed $value): array
     {
         return \is_array($value) ? array_values(array_filter($value, 'is_array')) : [];
+    }
+
+    /** @return list<array{float, float}> angles des murs relevés sur l'image ; vide : pas de contour utilisable */
+    private static function outline(array $rows, int $width, int $height): array
+    {
+        $out = [];
+        foreach ($rows as $p) {
+            if (!is_numeric($p['x'] ?? null) || !is_numeric($p['y'] ?? null) || $p['x'] < 0 || $p['x'] > $width || $p['y'] < 0 || $p['y'] > $height) {
+                return [];
+            }
+            $out[] = [(float) $p['x'], (float) $p['y']];
+        }
+
+        return \count($out) >= 4 && \count($out) <= RoomWalls::MAX_CORNERS ? $out : [];
     }
 
     /** @return array{x: float, y: float, w: float, h: float}|null null : hors de l'image ou taille impossible */
@@ -130,11 +158,13 @@ final class FloorPlanProposal
 
     /**
      * Passage de l'image au plan : les quatre coins de la salle deviennent un rectangle. Sans coins utilisables,
-     * l'image est gardée telle quelle, recadrée sur les tables.
+     * l'image est gardée telle quelle, recadrée sur les tables et les murs.
+     *
+     * @param list<array{float, float}> $outline
      *
      * @return array{callable(float, float): array{float, float}, float, float}
      */
-    private static function straighten(array $corners, int $width, int $height, array $boxes): array
+    private static function straighten(array $corners, int $width, int $height, array $boxes, array $outline): array
     {
         $c = [];
         foreach ($corners as $p) {
@@ -157,10 +187,10 @@ final class FloorPlanProposal
                 return [$map, $w, $h];
             }
         }
-        $left = min(array_map(static fn ($b) => $b['x'] - $b['w'], $boxes));
-        $top = min(array_map(static fn ($b) => $b['y'] - $b['h'], $boxes));
-        $right = max(array_map(static fn ($b) => $b['x'] + $b['w'], $boxes));
-        $bottom = max(array_map(static fn ($b) => $b['y'] + $b['h'], $boxes));
+        $left = min([...array_map(static fn ($b) => $b['x'] - $b['w'], $boxes), ...array_column($outline, 0)]);
+        $top = min([...array_map(static fn ($b) => $b['y'] - $b['h'], $boxes), ...array_column($outline, 1)]);
+        $right = max([...array_map(static fn ($b) => $b['x'] + $b['w'], $boxes), ...array_column($outline, 0)]);
+        $bottom = max([...array_map(static fn ($b) => $b['y'] + $b['h'], $boxes), ...array_column($outline, 1)]);
 
         return [static fn (float $x, float $y): array => [$x - $left, $y - $top], $right - $left, $bottom - $top];
     }

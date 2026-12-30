@@ -1771,4 +1771,7 @@ const standardServer = <String, String>{
   'On reprend les articles d\'un de vos établissements de la même activité.': 'تُنسخ الأصناف من إحدى مؤسساتك ذات النشاط نفسه.',
   'Vous avez déjà un établissement « {0} » : donnez un autre nom, par exemple avec la ville.': 'لديك مؤسسة باسم « {0} »: أعط اسما آخر، مثلا مع المدينة.',
   'Un compte va jusqu\'à {0} établissements. Contactez Mhasbi pour en ouvrir davantage.': 'يصل الحساب إلى {0} مؤسسات. اتصل بـMhasbi لفتح المزيد.',
+  'Les murs dépassent du plan : retracez-les.': 'الجدران تتجاوز المخطط: أعد رسمها.',
+  '{0} angles de mur au plus.': '{0} زاوية جدار على الأكثر.',
+  'Les murs de la salle se croisent ou ne se ferment pas : retracez-les.': 'جدران القاعة تتقاطع أو لا تنغلق: أعد رسمها.',
 };

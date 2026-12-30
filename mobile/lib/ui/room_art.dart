@@ -187,7 +187,7 @@ class RoomShape {
   late final List<RoomWall> walls;
   late final Path floor;
 
-  Rect get bounds => floor.getBounds();
+  late final Rect bounds = floor.getBounds();
 
   /// Les murs autour d'un point : le plus proche de chaque côté.
   Rect around(Offset p) {
@@ -294,7 +294,7 @@ class RoomPainter extends CustomPainter {
   Rect _near(Rect r) => shape.around(r.center);
   bool get _walled => !outdoor || facade;
 
-  Rect get room => view.room;
+  Rect get room => shape.bounds;
   double get _thick => .11 * view.scale;
 
   static Path _rect(Rect r) => Path()..addRect(r);
@@ -344,15 +344,16 @@ class RoomPainter extends CustomPainter {
     for (final m in landmarks) {
       if (m['type'] == 'terrace') _terrace(canvas, againstWall(markRect(m), _near(markRect(m))));
     }
+    canvas.restore();
     if (dots) {
-      final dot = _fill(const Color(0x4D2D4A84));
-      for (var y = room.top.ceilToDouble() + .5; y < room.bottom; y++) {
-        for (var x = room.left.ceilToDouble() + .5; x < room.right; x++) {
+      // Aussi hors des murs, où l'on peut poser une table avant de les tracer
+      final all = view.room, dot = _fill(const Color(0x4D2D4A84));
+      for (var y = all.top.ceilToDouble() + .5; y < all.bottom; y++) {
+        for (var x = all.left.ceilToDouble() + .5; x < all.right; x++) {
           canvas.drawCircle(view.at(x, y), 1.4, dot);
         }
       }
     }
-    canvas.restore();
 
     if (outdoor && !facade) _hedge(canvas, back: true);
     if (_walled) {
@@ -380,7 +381,7 @@ class RoomPainter extends CustomPainter {
 
     // Les ombres d'abord : aucune ne tombe sur un meuble
     canvas.save();
-    canvas.clipPath(view.flat(_rect(room)));
+    canvas.clipPath(view.flat(_rect(view.room)));
     for (final x in tables) {
       if (x.chosen) canvas.drawPath(view.flat(Path()..addOval(Rect.fromCircle(center: x.center, radius: .6 * view.scale))), _fill(RoomInk.halo));
     }
@@ -670,14 +671,21 @@ class RoomPainter extends CustomPainter {
   /// Une haie taillée autour de la terrasse : le fond et la gauche avant les tables, le reste après.
   void _hedge(Canvas canvas, {required bool back}) {
     const step = .3;
-    final r = room.inflate(_thick * .4);
+    final out = _thick * .4;
     final doors = [
       for (final m in landmarks)
         if (m['type'] == 'entrance') _toWall(markRect(m)).inflate(.12),
     ];
     final spots = <Offset>[
-      for (var x = r.left; x <= r.right + .01; x += step) Offset(x, back ? r.top : r.bottom),
-      if (!facade) for (var y = r.top + step; y < r.bottom; y += step) Offset(back ? r.left : r.right, y),
+      for (final w in shape.walls)
+        if (back ? w.side == 0 || w.side == 3 : w.side == 2 || (w.side == 1 && !facade))
+          for (var k = w.from + (w.side.isEven ? 0 : step); k <= w.to + .01; k += step)
+            switch (w.side) {
+              0 => Offset(k, w.at - out),
+              1 => Offset(w.at + out, k),
+              2 => Offset(k, w.at + out),
+              _ => Offset(w.at - out, k),
+            },
     ]..sort((a, b) => view.depth(a.dx, a.dy).compareTo(view.depth(b.dx, b.dy)));
     for (final s in spots) {
       if (!doors.any((d) => d.contains(s))) _bush(canvas, s, .52);
