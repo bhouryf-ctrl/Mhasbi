@@ -67,6 +67,12 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
             la date, chaque ligne d'article (désignation, quantité, unité telle qu'imprimée : kg, L, pièce,
             carton…, prix unitaire HT, total HT de la ligne) et les totaux : total HT, total TVA,
             droit de timbre, total TTC (net à payer).
+            - Recopie chaque nombre tel qu'il est écrit, sans le recalculer : le prix peut être donné pour 100 kg ou par
+              sac, et quantité × prix ne donne alors pas le total de la ligne.
+            - Une facture écrite à la main donne souvent ses montants en millimes, sans virgule : « 54000 » ou « 54 000 »
+              → 54. Compare tous les montants de la facture pour décider, et garde la même règle pour tous.
+            - Un seul total sans TVA : c'est le total TTC ; total HT et TVA = null.
+            - Le nom imprimé en tête est le fournisseur ; le nom écrit après « M. » ou « Doit » est le client.
             TXT, self::invoiceSchema());
         if (!$data['readable']) {
             return new InvoiceReading();
@@ -241,16 +247,18 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
 
         try {
             $client = $maxTokens > 16000 ? $this->patientClient ?? $this->client : $this->client;
-            $message = $client->beta->messages->create(
-                model: $this->model,
-                maxTokens: $maxTokens,
-                system: $instructions,
-                messages: [['role' => 'user', 'content' => $content]],
-                outputConfig: ['effort' => 'medium', 'format' => ['type' => 'json_schema', 'schema' => $schema]],
-                // En cas de refus par le modèle, nouvel essai côté serveur sur un modèle de repli
-                fallbacks: 'default',
-                betas: ['server-side-fallback-2026-07-01'],
-            );
+            $request = [
+                'model' => $this->model,
+                'maxTokens' => $maxTokens,
+                'system' => $instructions,
+                'messages' => [['role' => 'user', 'content' => $content]],
+                'outputConfig' => ['effort' => 'medium', 'format' => ['type' => 'json_schema', 'schema' => $schema]],
+            ];
+            if (!str_contains($this->model, 'haiku')) {
+                // En cas de refus par le modèle, nouvel essai côté serveur sur un modèle de repli ; Haiku n'en a pas
+                $request += ['fallbacks' => 'default', 'betas' => ['server-side-fallback-2026-07-01']];
+            }
+            $message = $client->beta->messages->create(...$request);
         } catch (\Anthropic\Core\Exceptions\AnthropicException $e) {
             throw new ReadingFailed('Service de lecture indisponible : '.$e->getMessage(), previous: $e);
         }

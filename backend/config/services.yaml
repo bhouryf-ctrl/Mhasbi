@@ -34,9 +34,13 @@ services:
 
     # Service de lecture : Claude (vision) si ANTHROPIC_API_KEY est renseignée, sinon
     # lecture sur notre serveur (reader/lire.py) si LOCAL_READER_PYTHON est renseignée, sinon saisie manuelle.
+    # HANDWRITING_API_KEY : les factures que notre serveur ne sait pas lire (écriture à la main) partent à HANDWRITING_MODEL.
     App\Service\Reading\DocumentReader:
         factory: ['App\Service\Reading\DocumentReaderFactory', 'create']
         arguments:
             $apiKey: '%env(ANTHROPIC_API_KEY)%'
             $model: '%env(DOCUMENT_READER_MODEL)%'
             $localPython: '%env(LOCAL_READER_PYTHON)%'
+            $handwritingKey: '%env(HANDWRITING_API_KEY)%'
+            $handwritingModel: '%env(HANDWRITING_MODEL)%'
+            $logger: '@logger'

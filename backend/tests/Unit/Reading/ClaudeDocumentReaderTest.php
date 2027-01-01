@@ -19,7 +19,7 @@ final class ClaudeDocumentReaderTest extends TestCase
     private const JPEG = "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xFF\xD9";
 
     /** @param list<ResponseInterface> $responses */
-    private function reader(array $responses): ClaudeDocumentReader
+    private function reader(array $responses, string $model = ClaudeDocumentReader::DEFAULT_MODEL): ClaudeDocumentReader
     {
         $transport = new class($responses, $this->sent) implements ClientInterface {
             public function __construct(private array $responses, private array &$sent)
@@ -34,7 +34,7 @@ final class ClaudeDocumentReaderTest extends TestCase
             }
         };
 
-        return new ClaudeDocumentReader(new Client(apiKey: 'cle-de-test', requestOptions: ['transporter' => $transport, 'maxRetries' => 0]));
+        return new ClaudeDocumentReader(new Client(apiKey: 'cle-de-test', requestOptions: ['transporter' => $transport, 'maxRetries' => 0]), $model);
     }
 
     private static function answer(array $data, string $stop = 'end_turn'): Response
@@ -159,5 +159,15 @@ final class ClaudeDocumentReaderTest extends TestCase
         } catch (ReadingFailed) {
             self::assertSame([], $this->sent);
         }
+    }
+
+    public function testHaikuIsAskedWithoutFallback(): void
+    {
+        $this->reader([self::answer(['readable' => false])], 'claude-haiku-5-5')->readInvoice([self::JPEG]);
+        $this->reader([self::answer(['readable' => false])])->readInvoice([self::JPEG]);
+
+        self::assertSame('claude-haiku-5-5', $this->sent[0]['model']);
+        self::assertArrayNotHasKey('fallbacks', $this->sent[0]);
+        self::assertSame('default', $this->sent[1]['fallbacks']);
     }
 }

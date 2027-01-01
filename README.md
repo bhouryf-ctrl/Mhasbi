@@ -98,7 +98,9 @@ Photos and PDFs are read by Claude through the official Anthropic PHP SDK (`anth
 - The SDK retries automatically (2 attempts) with a 3-minute timeout. If the model refuses a document, the server retries on a fallback model.
 - When the service is down, the answer is incomplete or the photo cannot be read, the document still moves to "à vérifier" with its fields empty, so the manager types them in. A document is never blocked.
 
-Sans clé, les photos sont lues sur notre propre serveur (`backend/reader/lire.py` : RapidOCR, Tesseract, puis des calculs), sans service extérieur ni coût par photo. Il faut `LOCAL_READER_PYTHON`, déjà donné par le `Dockerfile`. En local : `python3.11 -m venv lecture && lecture/bin/pip install --no-deps -r backend/reader/requirements.txt`, plus `tesseract-ocr-fra` et `poppler-utils`. Limites : pas d'arabe, pas de carte d'identité, écriture à la main jamais essayée.
+Sans clé, les photos sont lues sur notre propre serveur (`backend/reader/lire.py` : RapidOCR, Tesseract, puis des calculs), sans service extérieur ni coût par photo. Il faut `LOCAL_READER_PYTHON`, déjà donné par le `Dockerfile`. En local : `python3.11 -m venv lecture && lecture/bin/pip install --no-deps -r backend/reader/requirements.txt`, plus `tesseract-ocr-fra` et `poppler-utils`. Limites : pas d'arabe, pas de carte d'identité, écriture à la main non lue.
+
+Factures écrites à la main : renseigner `HANDWRITING_API_KEY` (clé de l'API Claude réservée à cela). Une facture que notre serveur ne sait pas lire part alors à `HANDWRITING_MODEL` (`claude-haiku-5-5`) ; les autres et les tickets restent lus gratuitement. Cette clé n'allume ni Pastrami ni l'assistant du site.
 
 Pour passer par Claude, renseigner `ANTHROPIC_API_KEY` dans `backend/.env.local` ou dans les secrets du serveur : elle l'emporte sur la lecture locale. `DOCUMENT_READER_MODEL` change le modèle (`claude-opus-5-5` par défaut). Sans clé ni lecteur local, la saisie se fait à la main.
 
