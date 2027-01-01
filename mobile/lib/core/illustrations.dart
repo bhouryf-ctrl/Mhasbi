@@ -75,6 +75,20 @@ abstract final class Illustrations {
     return null;
   }
 
+  /// Articles sans photo à eux dont l'illustration n'aide pas à les reconnaître : déjà prise par un autre, ou trop générale.
+  /// Sur les touches, le dessin de la catégorie la remplace.
+  static Set<int> repeated(List<Map<String, dynamic>> articles) {
+    // Fichiers identiques sous deux clés
+    const same = {'the-pignons': 'the-menthe', 'bambalouni': 'croissant'};
+    final seen = {'plat', 'defaut'};
+    return {
+      // Le plus ancien la garde : la même touche à la caisse et aux tables, quel que soit l'ordre reçu
+      for (final a in [...articles]..sort((a, b) => (a['id'] as int).compareTo(b['id'] as int)))
+        if (a['hasPhoto'] != true)
+          if (article(a['name'] as String, a['category'] as String?) case final key when !seen.add(same[key] ?? key)) a['id'] as int,
+    };
+  }
+
   /// Clé de l'illustration d'un article de la carte (toujours une : « defaut » sinon).
   static String article(String name, [String? category]) => _match(_articles, name) ?? _match(_articles, category ?? '') ?? 'defaut';
 

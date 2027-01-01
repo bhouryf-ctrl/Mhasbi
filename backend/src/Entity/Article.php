@@ -26,6 +26,10 @@ class Article
     #[ORM\Column(length: 120)]
     private string $name;
 
+    /** Nom court sur les touches de la caisse et des commandes ; tickets et carte des clients gardent le nom complet */
+    #[ORM\Column(length: 24, nullable: true)]
+    private ?string $shortName = null;
+
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $description = null;
 
@@ -116,6 +120,8 @@ class Article
 
     public function getOptions(): array { return $this->options; }
     public function setOptions(array $options): static { $this->options = $options; return $this; }
+    public function getShortName(): ?string { return $this->shortName; }
+    public function setShortName(?string $name): static { $this->shortName = '' === trim((string) $name) ? null : trim((string) $name); return $this; }
     public function getStation(): ?string { return $this->station; }
     public function setStation(?string $station): static { $this->station = $station; return $this; }
 

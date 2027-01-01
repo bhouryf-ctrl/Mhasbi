@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mhasbi/core/api.dart';
+import 'package:mhasbi/core/illustrations.dart';
 import 'package:mhasbi/core/session.dart';
 import 'package:mhasbi/screens/till_screen.dart';
 import 'package:mhasbi/ui/pastrami.dart';
@@ -61,6 +62,37 @@ void main() {
   String? current(WidgetTester tester) => tester.widget<CategoryRail>(find.byType(CategoryRail)).value;
   ScrollController scroll(WidgetTester tester) =>
       tester.widgetList<SingleChildScrollView>(find.byType(SingleChildScrollView)).where((s) => s.child is! Row).map((s) => s.controller).whereType<ScrollController>().last;
+
+  testWidgets('Photos ou compact : le choix reste sur l\'appareil', (tester) async {
+    await open(tester, const Size(390, 800));
+    expect(tester.widget<ProductCard>(find.byType(ProductCard).first).dense, isTrue);
+    await tester.tap(find.text('Photos'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ProductCard>(find.byType(ProductCard).first).cover, isTrue);
+    await tester.tap(find.text('Café 0'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ProductCard>(find.byType(ProductCard).first).count, 1);
+    await tester.tap(find.bySemanticsLabel('Café 0, enlever 1'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ProductCard>(find.byType(ProductCard).first).count, 0);
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, const Size(1000, 700));
+    expect(tester.widget<ProductCard>(find.byType(ProductCard).first).cover, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('Une illustration déjà prise, ou trop générale, laisse la place au dessin', () {
+    expect(
+      Illustrations.repeated([
+        {'id': 2, 'name': 'Thé aux pignons'},
+        {'id': 1, 'name': 'Thé menthe'},
+        {'id': 3, 'name': 'Couscous'},
+        {'id': 4, 'name': 'Couscous royal', 'hasPhoto': true},
+        {'id': 5, 'name': 'Croissant'},
+      ]),
+      {2, 3},
+    );
+  });
 
   for (final size in const [Size(1600, 800), Size(1000, 700), Size(390, 780)]) {
     testWidgets('la catégorie suit le défilement (${size.width.round()} px)', (tester) async {

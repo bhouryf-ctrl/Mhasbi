@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -138,6 +139,7 @@ class _Ingredient {
 class _ArticleFormState extends State<ArticleForm> {
   late Article? _article = widget.article;
   late final _name = TextEditingController(text: _article?.name ?? widget.initialName);
+  late final _shortName = TextEditingController(text: _article?.shortName);
   late final _category = TextEditingController(text: _article?.category);
   late final _price = TextEditingController(text: dtInput(_article?.salePrice ?? widget.initialPrice));
   late final _description = TextEditingController(text: _article?.description);
@@ -173,6 +175,7 @@ class _ArticleFormState extends State<ArticleForm> {
       if (d == null) return _nameFocus.requestFocus();
       setState(() {
         _name.text = d['name'] as String? ?? '';
+        _shortName.text = d['shortName'] as String? ?? '';
         _price.text = d['price'] as String? ?? '';
         _category.text = d['category'] as String? ?? '';
         _description.text = d['description'] as String? ?? '';
@@ -194,7 +197,7 @@ class _ArticleFormState extends State<ArticleForm> {
 
   @override
   void dispose() {
-    for (final c in [_name, _category, _price, _description, _inStock, _unitCost]) {
+    for (final c in [_name, _shortName, _category, _price, _description, _inStock, _unitCost]) {
       c.dispose();
     }
     for (final i in _recipe) {
@@ -221,6 +224,7 @@ class _ArticleFormState extends State<ArticleForm> {
     // Lu tout de suite : la fiche peut être fermée avant l'écriture
     final state = {
       'name': _name.text,
+      'shortName': _shortName.text,
       'price': _price.text,
       'category': _category.text,
       'description': _description.text,
@@ -266,6 +270,7 @@ class _ArticleFormState extends State<ArticleForm> {
     final transforms = SessionScope.of(context).me?.transformsProducts ?? true;
     final body = <String, Object?>{
       'name': _name.text.trim(),
+      'shortName': _shortName.text.trim(),
       'category': _category.text.trim(),
       'salePrice': parseDt(_price.text),
       'vatRate': _vat,
@@ -520,6 +525,7 @@ class _ArticleFormState extends State<ArticleForm> {
                       ? tr('Les ventes à 0 % pas encore déclarées prendront aussi ce taux.')
                       : tr('Ce taux vaut pour les ventes du mois en cours et les suivantes. Les mois passés gardent le leur.'),
                 ),
+              Field(label: tr('Nom court pour la caisse'), controller: _shortName, input: [LengthLimitingTextInputFormatter(24)], help: tr('Le ticket et la carte des clients gardent le nom complet.'), onChanged: (_) => _edit()),
               Field(label: tr('Description pour les clients'), controller: _description, lines: 2, onChanged: (_) => _edit()),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

@@ -670,7 +670,7 @@ class MenuFilter {
 
   List<Json> pick(List<Json> articles) {
     final q = _fold(search.text.trim());
-    if (q.isNotEmpty) return articles.where((a) => _fold(a['name'] as String).contains(q)).toList();
+    if (q.isNotEmpty) return articles.where((a) => _fold('${a['name']} ${a['shortName'] ?? ''}').contains(q)).toList();
     return category == null ? articles : articles.where((a) => categoryOf(a) == category).toList();
   }
 

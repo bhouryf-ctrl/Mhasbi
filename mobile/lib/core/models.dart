@@ -344,6 +344,7 @@ class Article {
   Article.fromJson(Json j)
     : id = j['id'] as int,
       name = j['name'] as String,
+      shortName = j['shortName'] as String?,
       category = j['category'] as String?,
       description = j['description'] as String?,
       salePrice = _int(j['salePrice']) ?? 0,
@@ -359,6 +360,9 @@ class Article {
 
   final int id;
   final String name;
+
+  /// Nom écrit sur les touches de la caisse et des commandes ; null : le nom complet
+  final String? shortName;
   final String? category;
   final String? description;
   final int salePrice;
