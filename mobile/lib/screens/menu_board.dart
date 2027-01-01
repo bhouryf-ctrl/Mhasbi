@@ -2,7 +2,9 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
+import '../core/illustrations.dart';
 import '../core/models.dart';
+import '../core/session.dart';
 import '../ui/band.dart';
 import '../ui/product_card.dart';
 import '../ui/tokens.dart';
@@ -51,6 +53,41 @@ class _MenuBoardState extends State<MenuBoard> {
   final _filter = MenuFilter();
   final _spy = MenuSpy();
 
+  /// Affichage choisi, gardé sur l'appareil : grandes photos, ou touches compactes (au départ)
+  static const _viewKey = 'menu-view';
+  bool _photos = false;
+  Set<int> _drawn = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _drawn = Illustrations.repeated(widget.articles);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final saved = await SessionScope.api(context).storage.read(_viewKey);
+      if (mounted && saved == 'photos') setState(() => _photos = true);
+    });
+  }
+
+  @override
+  void didUpdateWidget(MenuBoard old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.articles, widget.articles)) _drawn = Illustrations.repeated(widget.articles);
+  }
+
+  void _switchView() {
+    setState(() => _photos = !_photos);
+    SessionScope.api(context).storage.write(_viewKey, _photos ? 'photos' : 'compact');
+    if (_spy.scroll.hasClients) _spy.scroll.jumpTo(0);
+  }
+
+  List<BandAction> get _actions => [
+    ...widget.actions,
+    _photos
+        ? BandAction(icon: Symbols.view_list_rounded, label: tr('Compact'), onTap: _switchView)
+        : BandAction(icon: Symbols.grid_view_rounded, label: tr('Photos'), onTap: _switchView),
+  ];
+
   @override
   void dispose() {
     _filter.dispose();
@@ -69,7 +106,7 @@ class _MenuBoardState extends State<MenuBoard> {
       return BandPage(
         title: widget.title,
         sub: widget.sub,
-        actions: widget.actions,
+        actions: _actions,
         onRefresh: widget.onRefresh,
         controller: _spy.scroll,
         pinned: _strip(),
@@ -81,7 +118,7 @@ class _MenuBoardState extends State<MenuBoard> {
     return BandPage(
       title: widget.title,
         sub: widget.sub,
-      actions: widget.actions,
+      actions: _actions,
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -258,13 +295,15 @@ class _MenuBoardState extends State<MenuBoard> {
   Widget _keys(double width, List<Json> shown, {bool goal = false}) => TileGrid(
     count: shown.length,
     phone: ProductCard.densePerRow(width),
-    minWidth: ProductCard.denseWidth,
-    gap: 5,
-    height: ProductCard.denseHeight(context),
+    minWidth: _photos ? ProductCard.photoWidth : ProductCard.denseWidth,
+    gap: _photos ? 8 : 5,
+    height: _photos ? ProductCard.photoHeight(context) : ProductCard.denseHeight(context),
     apart: true,
     builder: (_, i) => ProductCard(
       article: shown[i],
-      dense: true,
+      dense: !_photos,
+      cover: _photos,
+      drawn: _drawn.contains(shown[i]['id']),
       goal: goal,
       count: widget.counts[shown[i]['id']] ?? 0,
       onAdd: () => widget.onAdd(shown[i]),

@@ -83,7 +83,7 @@ final class OrderController extends ApiController
         $goal = $goals->today($this->cafe());
         foreach ($all as $a) {
             if ($a->getSalePrice() > 0 && $a->isVisibleOnMenu()) {
-                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'station' => ArticleOptions::station($a), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? ''), 'options' => $availability->offered($a, $states), 'unavailable' => $states[$a->getId()]['unavailable'], 'top' => $top[$a->getId()] ?? null, 'goal' => $goal[$a->getName()] ?? null];
+                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'shortName' => $a->getShortName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'station' => ArticleOptions::station($a), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? ''), 'options' => $availability->offered($a, $states), 'unavailable' => $states[$a->getId()]['unavailable'], 'top' => $top[$a->getId()] ?? null, 'goal' => $goal[$a->getName()] ?? null];
             }
         }
         usort($out, static fn ($x, $y) => [$x['rank'], $x['category'] ?? ''] <=> [$y['rank'], $y['category'] ?? '']);

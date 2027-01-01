@@ -280,7 +280,7 @@ class Greyed extends StatelessWidget {
 /// Un article à vendre ou à compter : photo ronde, nom, prix. Toute la carte ajoute 1. Dès qu'il est choisi, son nombre s'affiche
 /// en jaune dans un coin et le « moins » dans l'autre.
 class ProductCard extends StatelessWidget {
-  const ProductCard({super.key, required this.article, required this.count, required this.onAdd, required this.onRemove, this.min = 0, this.sub, this.showPrice = true, this.last = false, this.dense = false, this.goal = false});
+  const ProductCard({super.key, required this.article, required this.count, required this.onAdd, required this.onRemove, this.min = 0, this.sub, this.showPrice = true, this.last = false, this.dense = false, this.cover = false, this.drawn = false, this.goal = false});
 
   final Json article;
   final int count;
@@ -294,6 +294,12 @@ class ProductCard extends StatelessWidget {
 
   /// Touche de caisse : basse, petite photo à côté du nom, pour voir le plus d'articles à la fois
   final bool dense;
+
+  /// Touche de caisse avec une grande photo ; le nom et le prix sont écrits dessous
+  final bool cover;
+
+  /// Pas de photo à lui : le dessin de sa catégorie plutôt qu'une illustration déjà prise
+  final bool drawn;
 
   /// Dans la rangée de l'objectif du jour : vendus et objectif à la place du prix, avec une barre en bas
   final bool goal;
@@ -320,6 +326,11 @@ class ProductCard extends StatelessWidget {
   /// Touches de caisse : hauteur, largeur la plus petite, et nombre par ligne sur téléphone.
   static double denseHeight(BuildContext context) => 10 + MediaQuery.textScalerOf(context).scale(12.5) * 3.7;
   static const denseWidth = 124.0;
+
+  /// Touches à grande photo
+  static double _coverSize(BuildContext context) => compact(context) ? 64 : 88;
+  static double photoHeight(BuildContext context) => _coverSize(context) + 12 + MediaQuery.textScalerOf(context).scale(13) * 3.6;
+  static const photoWidth = 130.0;
   static int densePerRow(double width) => width < 340 ? 2 : 3;
 
   /// Articles par ligne sur téléphone.
@@ -333,7 +344,9 @@ class ProductCard extends StatelessWidget {
     final on = count > 0;
     final out = article['unavailable'] == true;
     final sub = small ? null : this.sub;
-    if (dense) return _key(context, name, on, out);
+    final key = article['shortName'] as String? ?? name;
+    if (dense) return _key(context, name, key, on, out);
+    if (cover) return _cover(context, name, key, on, out);
     final size = _photoSize(small);
     return Material(
       color: last ? Color.alphaBlend(p.primarySoft.withValues(alpha: .45), p.surface) : p.surface,
@@ -418,9 +431,10 @@ class ProductCard extends StatelessWidget {
   }
 
   /// Photo à gauche, nom et prix à droite. Choisi : le nombre prend la place de la photo, et toucher ce côté enlève 1.
-  Widget _key(BuildContext context, String name, bool on, bool out) {
+  Widget _key(BuildContext context, String name, String short, bool on, bool out) {
     final p = Palette.current;
-    const side = 36.0;
+    // Le « moins » est plus large que la photo : il se touche vite
+    final side = on ? 42.0 : 36.0;
     return Material(
       color: p.surface,
       shape: RoundedRectangleBorder(
@@ -464,7 +478,7 @@ class ProductCard extends StatelessWidget {
           Expanded(
             child: Semantics(
               button: true,
-              label: [tr('{0}, ajouter 1, {1}', [name, count]), if (_target case final t? when goal) tr('{0} vendus sur {1}', [_sold, t]), if (out) tr('Indisponible')].join(', '),
+              label: _spoken(name, out),
               excludeSemantics: true,
               onTap: onAdd,
               child: InkWell(
@@ -491,10 +505,10 @@ class ProductCard extends StatelessWidget {
                           children: [
                             Flexible(
                               child: Text(
-                                name,
-                                maxLines: name.length > 22 ? 3 : 2,
+                                short,
+                                maxLines: short.length > 22 ? 3 : 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: Txt.strong.copyWith(fontSize: _denseFont(name), height: 1.08, color: out ? p.inkMuted : null),
+                                style: Txt.strong.copyWith(fontSize: _denseFont(short, on), height: 1.08, color: out ? p.inkMuted : null),
                               ),
                             ),
                             if (out && !on) SizedBox(height: 15, child: FittedBox(fit: BoxFit.scaleDown, child: Tag(tr('Indisponible')))) else if (goal && _target != null) _progress() else if (showPrice) _money(true, 12.5),
@@ -511,6 +525,106 @@ class ProductCard extends StatelessWidget {
       )),
     );
   }
+
+  /// Grande photo en haut, nom et prix dessous. Choisi : le nombre et le « moins » dans les coins de la photo.
+  Widget _cover(BuildContext context, String name, String short, bool on, bool out) {
+    final p = Palette.current;
+    final size = _coverSize(context);
+    return Material(
+      color: p.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: on ? p.primary : p.border, width: on ? 2 : 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: _overGoal(
+              Semantics(
+                button: true,
+                label: _spoken(name, out),
+                excludeSemantics: true,
+                onTap: onAdd,
+                child: InkWell(
+                  excludeFromSemantics: true,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    onAdd();
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(height: size, child: _photo(context, name, out, size)),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 7),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  short,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Txt.strong.copyWith(fontSize: short.length > 22 ? 11.5 : 13, height: 1.1, color: out ? p.inkMuted : null),
+                                ),
+                              ),
+                              if (out && !on) SizedBox(height: 16, child: FittedBox(fit: BoxFit.scaleDown, child: Tag(tr('Indisponible')))) else if (goal && _target != null) _progress() else if (showPrice) _money(true, 13),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (on) ...[
+            PositionedDirectional(
+              top: 6,
+              end: 6,
+              child: ExcludeSemantics(
+                child: IgnorePointer(
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 26),
+                    height: 26,
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: Palette.yellow, borderRadius: BorderRadius.circular(13)),
+                    child: Text('$count', textScaler: TextScaler.noScaling, style: TypeScale.plex(14, weight: FontWeight.w700).copyWith(color: Palette.onYellow, height: 1)),
+                  ),
+                ),
+              ),
+            ),
+            PositionedDirectional(
+              top: 0,
+              start: 0,
+              child: Semantics(
+                button: true,
+                enabled: count > min,
+                label: '$name, ${tr('enlever 1')}',
+                excludeSemantics: true,
+                onTap: count > min ? onRemove : null,
+                child: Material(
+                  color: p.primary,
+                  borderRadius: const BorderRadiusDirectional.only(bottomEnd: Radius.circular(12)).resolve(Directionality.of(context)),
+                  child: InkWell(
+                    onTap: count > min ? onRemove : () {},
+                    child: SizedBox.square(dimension: 44, child: Icon(Symbols.remove_rounded, size: 24, weight: 700, color: p.onPrimary)),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _spoken(String name, bool out) => [tr('{0}, ajouter 1, {1}', [name, count]), if (_target case final t? when goal) tr('{0} vendus sur {1}', [_sold, t]), if (out) tr('Indisponible')].join(', ');
 
   int? get _target => (article['goal'] as Json?)?['target'] as int?;
   int get _sold => (article['goal'] as Json?)?['sold'] as int? ?? 0;
@@ -544,7 +658,7 @@ class ProductCard extends StatelessWidget {
   }
 
   /// Un nom ou un mot long rétrécit au lieu d'être coupé.
-  static double _denseFont(String name) => name.length > 22 ? 10.5 : (name.split(RegExp(r'[\s-]')).any((w) => w.length > 10) ? 11 : 12.5);
+  static double _denseFont(String name, [bool on = false]) => name.length > 22 ? 10.5 : (name.split(RegExp(r'[\s-]')).any((w) => w.length > (on ? 8 : 10)) ? 11 : 12.5);
 
   Widget _photo(BuildContext context, String name, bool out, double size) => ExcludeSemantics(
     child: Greyed(
@@ -554,8 +668,10 @@ class ProductCard extends StatelessWidget {
         name: name,
         category: article['category'] as String?,
         hasPhoto: article['hasPhoto'] == true,
-        iconSize: dense ? 20 : 26,
-        decodeHeight: size,
+        iconSize: dense ? 20 : (cover ? 36 : 26),
+        stock: !drawn,
+        // La grande photo est plus large que haute : lue un peu plus grande pour rester nette
+        decodeHeight: cover ? size * 1.7 : size,
       ),
     ),
   );

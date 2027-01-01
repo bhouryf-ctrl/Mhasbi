@@ -42,7 +42,7 @@ final class CatalogCopy
         foreach ($this->em->getRepository(Article::class)->findBy(['cafe' => $from], ['position' => 'ASC', 'id' => 'ASC']) as $article) {
             $copy = (new Article($to, $article->getName(), $article->getSalePrice()))->setVatRate($article->getVatRate())
                 ->setDescription($article->getDescription())->setCategory($article->getCategory())->setPosition($article->getPosition())
-                ->setVisibleOnMenu($article->isVisibleOnMenu())->setSoldByWeight($article->isSoldByWeight())->setStation($article->getStation());
+                ->setVisibleOnMenu($article->isVisibleOnMenu())->setSoldByWeight($article->isSoldByWeight())->setStation($article->getStation())->setShortName($article->getShortName());
             foreach ($article->getRecipe() as $line) {
                 $copy->setIngredient($products[$line->getProduct()->getId()], $line->getQuantity());
             }

@@ -75,6 +75,7 @@ final class Presenter
         return [
             'id' => $a->getId(),
             'name' => $a->getName(),
+            'shortName' => $a->getShortName(),
             'description' => $a->getDescription(),
             'category' => $a->getCategory(),
             'salePrice' => $a->getSalePrice(),

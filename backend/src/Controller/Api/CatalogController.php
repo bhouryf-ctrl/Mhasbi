@@ -415,6 +415,9 @@ final class CatalogController extends ApiController
                 }
             }
         }
+        if ($in->has('shortName')) {
+            $article->setShortName($in->isNull('shortName') ? null : $in->string('shortName', null, 24));
+        }
         if ($in->has('station')) {
             $station = $in->isNull('station') ? null : $in->string('station', null, 8);
             if (null !== $station && !\in_array($station, \App\Service\Menu\ArticleOptions::STATIONS, true)) {

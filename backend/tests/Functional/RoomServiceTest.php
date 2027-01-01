@@ -30,6 +30,19 @@ final class RoomServiceTest extends ApiTestCase
         $this->tables = $this->api('PUT', '/api/tables', ['count' => 3])['tables'];
     }
 
+    public function testAShortNameReachesTheTillAndTheOrders(): void
+    {
+        $id = $this->articles['Steak'];
+        self::assertSame('Steak court', $this->api('PATCH', '/api/articles/'.$id, ['shortName' => ' Steak court '])['shortName']);
+        $shortNames = array_column($this->api('GET', '/api/orders/articles'), 'shortName', 'name');
+        self::assertSame('Steak court', $shortNames['Steak']);
+        self::assertNull($shortNames['Expresso']);
+        self::assertSame('Steak court', array_column($this->api('GET', '/api/till')['articles'], 'shortName', 'name')['Steak']);
+        $this->api('PATCH', '/api/articles/'.$id, ['shortName' => str_repeat('a', 25)]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertNull($this->api('PATCH', '/api/articles/'.$id, ['shortName' => ''])['shortName']);
+    }
+
     private function take(int $table, array $lines): array
     {
         return $this->api('POST', '/api/orders', ['tableId' => $this->tables[$table]['id'], 'lines' => $lines]);
